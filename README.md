@@ -62,7 +62,11 @@ En cas de conflit, on le règle ensemble avec la personne concernée.
 
 ## Prompt à donner à Claude (obligatoire pour tout le monde)
 
-Au début de **chaque** session Claude Code, copier-coller ce prompt en remplaçant `<ton-prenom>` :
+Le fichier [`CLAUDE.md`](CLAUDE.md) contient ces règles : **Claude Code le lit automatiquement**
+quand on ouvre le dossier `CodingArena`. Il faut simplement avoir récupéré la dernière version
+(`git pull origin dev`) et lui dire son prénom au début.
+
+Si vous utilisez Claude ailleurs (claude.ai, autre dossier), copier-coller ce prompt en remplaçant `<ton-prenom>` :
 
 ```text
 Règles de l'équipe CodingArena — à respecter pendant toute la session :
