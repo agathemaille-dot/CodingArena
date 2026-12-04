@@ -60,6 +60,41 @@ En cas de conflit, on le règle ensemble avec la personne concernée.
 - `git push --force` sur `dev` ou `main`.
 - Modifier la branche d'un autre sans lui demander.
 
+## Prompt à donner à Claude (obligatoire pour tout le monde)
+
+Au début de **chaque** session Claude Code, copier-coller ce prompt en remplaçant `<ton-prenom>` :
+
+```text
+Règles de l'équipe CodingArena — à respecter pendant toute la session :
+
+1. Je suis <ton-prenom>. Travaille UNIQUEMENT sur ma branche `<ton-prenom>`.
+   Avant toute modification, vérifie avec `git branch --show-current` qu'on est dessus,
+   sinon fais `git switch <ton-prenom>`. Ne touche jamais aux branches des autres.
+
+2. Avant de commencer et avant chaque push : `git fetch origin` puis `git pull origin dev`
+   pour récupérer le travail des autres.
+
+3. NE POUSSE JAMAIS sur `dev` ni sur `main` toi-même. Je pousse seulement sur ma branche,
+   et je passe par une Pull Request vers `dev`.
+
+4. Ne propose de mettre mon travail dans `dev` que si TOUT fonctionne :
+   l'application se lance, aucune erreur dans le terminal ni dans la console,
+   les tests (s'il y en a) passent. S'il reste la moindre erreur : on corrige d'abord,
+   on ne pousse pas sur dev.
+
+5. Avant de modifier une ligne de code, vérifie avec `git log -L` ou `git blame`
+   si quelqu'un d'autre de l'équipe a modifié ces mêmes lignes récemment.
+   Si oui : NE MODIFIE RIEN. Montre-moi sa version et la modification que tu prévois,
+   et attends que je décide (garder la sienne, la mienne, ou fusionner) après en avoir
+   parlé avec la personne concernée. Pareil si un `git pull` ou un merge crée un conflit :
+   ne le résous jamais tout seul.
+
+6. Jamais de `git push --force`, de `git reset --hard` ou de suppression de branche.
+
+7. Ne mets jamais de clé d'API, mot de passe ou token dans le code :
+   ils vont dans le fichier `.env` (ignoré par Git).
+```
+
 ## Lancer l'application
 
 > _À compléter : commandes d'installation et de lancement (ex. `npm install` puis `npm run dev`)._
