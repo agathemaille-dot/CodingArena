@@ -1,0 +1,46 @@
+# --- Secrets (ne JAMAIS pousser) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Node.js ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.next/
+.nuxt/
+.vite/
+dist/
+build/
+out/
+coverage/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# --- Éditeurs ---
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# --- Systèmes ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Divers ---
+*.log
+*.tmp
+.claude/settings.local.json
