@@ -183,10 +183,12 @@ function afficherStories() {
 
 // Photo publiée par la page source du lieu (photos.js), créditée avec le nom du site
 function photoSource(l) {
-  const url = typeof PHOTOS_SOURCES !== "undefined" && PHOTOS_SOURCES[l.id];
+  const valeur = typeof PHOTOS_SOURCES !== "undefined" && PHOTOS_SOURCES[l.id];
+  // Une valeur [url, site] = photo prise sur un autre site que la source (ex. site de la ferme)
+  const [url, siteCredit] = Array.isArray(valeur) ? valeur : [valeur, null];
   if (!url || !/^https:\/\//.test(url)) return null;
-  let site = "";
-  try { site = new URL(l.source).hostname.replace(/^www\./, ""); } catch { /* source absente */ }
+  let site = siteCredit || "";
+  if (!site) try { site = new URL(l.source).hostname.replace(/^www\./, ""); } catch { /* source absente */ }
   return { url, site };
 }
 // Si l'image ne se charge pas, on la retire et la couverture colorée reste visible

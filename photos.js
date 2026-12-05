@@ -1,7 +1,21 @@
 // Photos des lieux : image d'aperçu (og:image) publiée par la page source de chaque lieu.
 // Elles restent hébergées sur le site d'origine et sont créditées dans l'appli (« Photo : site »).
 // Relevé le 5 décembre 2026. Un lieu sans photo garde sa couverture colorée.
+// Une valeur [url, site] indique une photo prise sur un autre site que la source (ex. site de la ferme).
 const PHOTOS_SOURCES = {
+  // Photos des fermes, prises sur leur site officiel
+  15: ["https://lesserresdespres.com/lesserresdespres/wp-content/uploads/2020/06/Tomas-jardinier.jpg", "lesserresdespres.com"],
+  106: ["https://www.vinsdecrenisse.com/templates/yootheme/cache/6c/Les_vins_rouges-6c90b7ee.jpeg", "vinsdecrenisse.com"],
+  107: ["https://image.jimcdn.com/app/cms/image/transf/dimension=2000x1500:format=jpg/path/s0c0e4ccbb83aa410/backgroundarea/i3390dc26e93ba4cb/version/1467565137/image.jpg", "lejardinfleurinois.fr"],
+  122: ["https://static.wixstatic.com/media/b13466_45177197d5f64510a1e096476b592b2a~mv2.jpg/v1/fill/w_554,h_416,al_c,q_80,usm_0.66_1.00_0.01,enc_avif,quality_auto/b13466_45177197d5f6451", "lafermedelachebuette.com"],
+  136: ["https://cdn.socleo.org/media/UBXWY8VL/A/1469723368376/image-journal-paysan-breton.jpg", "levivierdessaveurs.fr"],
+  143: ["https://image.jimcdn.com/app/cms/image/transf/dimension=2000x1500:format=jpg/path/s90c58d35b86d63c9/backgroundarea/icbb6184fd14e2292/version/1461145677/image.jpg", "ferme-des-echelles-crolles.fr"],
+  146: ["https://static.wixstatic.com/media/ed54d0_3945390ee1dd47488c86ee0359397405%7Emv2.jpg/v1/fit/w_2500,h_1330,al_c/ed54d0_3945390ee1dd47488c86ee0359397405%7Emv2.jpg", "site de la Ferme du Château"],
+  147: ["https://ferme-ceres.fr/wp-content/uploads/2023/01/323983852_3423048334641141_7465848981915842808_n-1024x1024.jpeg", "ferme-ceres.fr"],
+  151: ["https://www.verger-de-taille.com/images/verger-pommes-2.jpg", "verger-de-taille.com"],
+  154: ["https://ferme-du-petit-marais.com/Photos/Ferme_du_Petit_Marais-0161.jpg", "ferme-du-petit-marais.com"],
+
+  // Image d'aperçu de la page source
   1: "https://www.lille.fr/var/www/storage/images/mediatheque/mairie-de-lille/images-openagenda/telethon-2026/4170713-1-fre-FR/Telethon-2026.jpg",
   2: "https://oazis.app/api/og-image?u=https%3A%2F%2Fimg.openagenda.com%2Fmain%2F8a7182b075f44786b8c87d5f30197eeb.full.image.jpg",
   3: "https://www.lille.fr/var/www/storage/images/mediatheque/mairie-de-lille/images-openagenda/trophees-de-l-engagement-2026/4173003-1-fre-FR/Trophees-de-l-engagement-2026.jpg",
@@ -63,6 +77,7 @@ const LOGOS_SOURCES = {
   148: "https://www.spf37.org/wp-content/themes/spf37/images/logo-Secours-Populaire-Francais.jpg",
   149: "https://www.spf37.org/wp-content/themes/spf37/images/logo-Secours-Populaire-Francais.jpg",
   151: "https://www.verger-de-taille.com/images/logo-vergers-1-350x350.png",
+  150: "https://www.vergers-de-la-choisille.fr/ressources/images/424d563c7626.png",
 
   // Grands organisateurs et causes (logo officiel de leur site)
   ...logoPour(ORGAS.telethon, [1, 4, 111, 115, 116, 119, 142, 145, 155, 156]),
