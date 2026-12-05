@@ -2,9 +2,25 @@
 
 Hackathon Vibe Coding Arena
 
-## Le projet
+## Le projet — « Près d'ici »
 
-> _À compléter le jour J : le sujet, l'idée, le problème qu'on résout._
+**Arène 2 · Tech for Good.** Une carte qui rassemble, dans chaque ville de France,
+les **événements solidaires** (collectes, maraudes, braderies, bénévolat…) et les
+**producteurs locaux** (marchés, fermes, AMAP…), ponctuels ou récurrents.
+
+**Problème :** ces informations sont éparpillées (Facebook, affiches, sites de mairie) :
+ceux qui veulent aider ou consommer local ne les trouvent pas.
+
+### Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | La page (barre de recherche, filtres, liste, carte, formulaire d'ajout) |
+| `style.css` | Le design |
+| `app.js` | La logique : carte Leaflet, filtres, fiches, ajout d'un lieu |
+| `data.js` | Les données de démo (fictives) autour de Lille |
+
+Aucune installation : pas de Node.js, pas de build. La carte vient d'OpenStreetMap (gratuit, sans clé).
 
 ## L'équipe
 
@@ -101,4 +117,19 @@ Règles de l'équipe CodingArena — à respecter pendant toute la session :
 
 ## Lancer l'application
 
-> _À compléter : commandes d'installation et de lancement (ex. `npm install` puis `npm run dev`)._
+Dans le dossier `CodingArena`, lancer un petit serveur local (Python est déjà installé) :
+
+```powershell
+python -m http.server 5173
+```
+
+Puis ouvrir http://localhost:5173 dans le navigateur.
+
+## Mettre en ligne (URL publique)
+
+Le site est 100 % statique : il se déploie tel quel sur **Vercel** (gratuit).
+1. Se connecter sur https://vercel.com avec GitHub.
+2. **Add New → Project**, importer `CodingArena`, choisir la branche, aucun réglage à changer.
+3. **Deploy** → Vercel donne une URL publique du type `https://codingarena-xxx.vercel.app`.
+
+Chaque `push` sur la branche déployée met le site à jour automatiquement.

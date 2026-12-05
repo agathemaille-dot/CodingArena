@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Près d'ici · Solidaire & Local</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">📍</span>
+      <div>
+        <h1>Près d'ici</h1>
+        <p>Où aider, où acheter local, autour de toi</p>
+      </div>
+    </div>
+    <form id="search-form" class="search">
+      <input id="search-input" type="search" placeholder="Une ville : Lille, Roubaix, Arras…" autocomplete="off" />
+      <button type="submit">Aller</button>
+      <button type="button" id="locate-btn" title="Me localiser">🎯</button>
+    </form>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <section class="filters">
+        <div class="filter-group" id="filter-type">
+          <button class="chip active" data-type="tous">Tout</button>
+          <button class="chip chip-caritatif" data-type="caritatif">💙 Solidaire</button>
+          <button class="chip chip-producteur" data-type="producteur">🟢 Producteurs</button>
+        </div>
+        <div class="filter-row">
+          <label>Quand
+            <select id="filter-quand">
+              <option value="tout">Tout</option>
+              <option value="aujourdhui">Aujourd'hui</option>
+              <option value="weekend">Ce week-end</option>
+            </select>
+          </label>
+          <label>Fréquence
+            <select id="filter-frequence">
+              <option value="tout">Tout</option>
+              <option value="ponctuel">Ponctuel</option>
+              <option value="recurrent">Récurrent</option>
+            </select>
+          </label>
+        </div>
+        <label class="full">Catégorie
+          <select id="filter-categorie">
+            <option value="tout">Toutes</option>
+          </select>
+        </label>
+      </section>
+
+      <div class="list-header">
+        <span id="count">0 lieu</span>
+        <button id="add-btn" class="primary">＋ Ajouter</button>
+      </div>
+      <ul id="list" class="list"></ul>
+      <p class="demo-note">Données de démonstration (fictives) pour le prototype.</p>
+    </aside>
+
+    <section class="map-wrap">
+      <div id="map"></div>
+      <article id="detail" class="detail hidden"></article>
+    </section>
+  </main>
+
+  <dialog id="add-dialog">
+    <form id="add-form" method="dialog">
+      <h2>Ajouter un lieu ou un événement</h2>
+      <p class="hint">📍 <u>Clique ici</u>, puis sur la carte pour placer le point.</p>
+      <label>Nom <input name="nom" required /></label>
+      <label>Type
+        <select name="type">
+          <option value="caritatif">💙 Événement solidaire</option>
+          <option value="producteur">🟢 Producteur local</option>
+        </select>
+      </label>
+      <label>Catégorie <input name="categorie" placeholder="Collecte, Marché, Ferme…" required /></label>
+      <label>Fréquence
+        <select name="frequence">
+          <option value="ponctuel">Ponctuel</option>
+          <option value="recurrent">Récurrent</option>
+        </select>
+      </label>
+      <label>Date (si ponctuel) <input name="date" type="date" /></label>
+      <label>Horaires <input name="horaires" placeholder="Samedi 9h-13h" /></label>
+      <label>Adresse <input name="adresse" /></label>
+      <label>Description <textarea name="description" rows="3"></textarea></label>
+      <p class="coords">Position : <span id="add-coords">clique sur la carte</span></p>
+      <div class="dialog-actions">
+        <button value="cancel" formnovalidate>Annuler</button>
+        <button value="ok" class="primary">Ajouter</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
