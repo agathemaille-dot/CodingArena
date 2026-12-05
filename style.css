@@ -873,3 +873,52 @@ main.contenu > [hidden] { display: none !important; }
 button.heros-pastille { border: 0; font: inherit; text-align: left; cursor: pointer; transition: transform .2s var(--courbe), background .2s; }
 button.heros-pastille:hover { background: #f8e48e; transform: translateY(-2px); }
 button.heros-pastille:active { transform: scale(.97); }
+
+/* =========================================================
+   CALENDRIER : barre des jours semaine par semaine
+   Marron = jour avec un événement pour vous ; beige = rien ce jour-là (non cliquable)
+   ========================================================= */
+.jours { display: block; overflow: visible; scroll-snap-type: none; }
+.semaine-entete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.semaine-titre { font-weight: 700; color: var(--accent); font-size: .95rem; }
+.semaine-fleche {
+  width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: var(--latte); color: var(--accent); cursor: pointer; transition: background .2s, opacity .2s;
+}
+.semaine-fleche svg.lucide { width: 20px; height: 20px; }
+.semaine-fleche:hover:not(:disabled) { background: var(--jaune); }
+.semaine-fleche:disabled { opacity: .35; cursor: default; }
+.semaine-jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.semaine-jours .jour-puce { width: auto; box-shadow: none; }
+.jour-puce.jour-vide { background: var(--beurre); color: var(--texte-leger); }
+.jour-puce.jour-vide span:first-child { color: var(--texte-leger); }
+.jour-puce.jour-passe { opacity: .45; }
+.jour-puce.jour-plein { background: var(--accent); color: var(--jaune); cursor: pointer; }
+.jour-puce.jour-plein span:first-child { color: rgba(255, 244, 207, .75); }
+.jour-puce.jour-plein .jour-points i { background: var(--jaune); }
+.jour-puce.jour-plein:hover { background: var(--accent-fonce); }
+.jour-puce.jour-plein[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--jaune); }
+.jour-puce[aria-current="date"] strong { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+@media (max-width: 420px) {
+  .semaine-jours { gap: 4px; }
+  .semaine-jours .jour-puce { border-radius: 12px; padding: 7px 0 6px; }
+  .semaine-jours .jour-puce strong { font-size: 1.1rem; }
+  .semaine-jours .jour-puce span:first-child { font-size: .62rem; }
+}
+
+/* =========================================================
+   CALENDRIER : mois entier quand on est dispo seulement le week-end
+   ========================================================= */
+.jours.est-mois { position: static; }
+.mois-noms { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; text-align: center; font-size: .72rem; font-weight: 600; color: var(--texte-leger); }
+.mois-noms .nom-weekend { color: var(--accent); }
+.mois-jours .jour-puce { padding: 8px 0 6px; border-radius: 12px; min-height: 0; }
+.mois-jours .jour-puce strong { font-size: 1.05rem; }
+.mois-jours .jour-puce.jour-vide:not(.jour-weekend) { opacity: .55; }
+.mois-jours .jour-puce.jour-passe { opacity: .3; }
+.mois-blanc { display: block; }
+@media (max-width: 420px) {
+  .mois-noms, .mois-jours { gap: 4px; }
+  .mois-jours .jour-puce { padding: 6px 0 4px; border-radius: 10px; }
+  .mois-jours .jour-puce strong { font-size: .95rem; }
+}

@@ -37,17 +37,27 @@ function toast(message) {
 
 // ---------- Stockage sur l'appareil (localStorage) ----------
 const CLE = "localisasso";
+// Disponibilités : jours de la semaine ou week-end (samedi, dimanche)
+const DISPOS = [
+  { id: "semaine", label: "En semaine", icone: "briefcase", couleur: "#2E7DB5", detail: "Du lundi au vendredi" },
+  { id: "weekend", label: "Le week-end", icone: "sun", couleur: "#B7791F", detail: "Samedi et dimanche" },
+];
+const estWeekend = (iso) => [0, 6].includes(dateDe(iso).getDay());
 const ETAT_VIDE = {
   connecte: false,
   profil: { prenom: "", rappels: true },
-  filtres: { themes: [], types: [], budgets: [], zones: [] },
+  filtres: { themes: [], types: [], dispos: [], budgets: [], zones: [] },
   favoris: [],
   abonnement: null,          // { formule: "mois" | "an", depuis: "2026-12-05" }
   evenementsAjoutes: [],
   menuReplie: false,
 };
 function charger() {
-  try { return { ...structuredClone(ETAT_VIDE), ...JSON.parse(localStorage.getItem(CLE) || "{}") }; }
+  try {
+    const e = { ...structuredClone(ETAT_VIDE), ...JSON.parse(localStorage.getItem(CLE) || "{}") };
+    e.filtres = { ...structuredClone(ETAT_VIDE.filtres), ...e.filtres }; // filtres ajoutés depuis (ex. disponibilités)
+    return e;
+  }
   catch { return structuredClone(ETAT_VIDE); }
 }
 let etat = charger();
@@ -264,7 +274,8 @@ function correspond(ev, f = etat.filtres) {
   // prix non communiqué : l'événement n'est pas exclu
   const okBudget = !f.budgets.length || ev.prix == null || f.budgets.includes(ev.prix ? "payant" : "gratuit");
   const okZone = !f.zones.length || f.zones.includes("mel") || f.zones.includes(ev.filtres.zone);
-  return okTheme && okType && okBudget && okZone;
+  const okDispo = !f.dispos?.length || f.dispos.includes(estWeekend(ev.date) ? "weekend" : "semaine");
+  return okTheme && okType && okBudget && okZone && okDispo;
 }
 const evenementsVisibles = () =>
   tousLesEvenements()
@@ -278,6 +289,7 @@ const QUESTIONS = [
   { cle: "prenom", titre: "Votre prénom", aide: "Il reste sur cet appareil : pas de compte, pas de mot de passe." },
   { cle: "themes", titre: "Quelles thématiques vous attirent ?", aide: "Choisissez-en une ou plusieurs.", options: THEMES },
   { cle: "types", titre: "Quel type d'engagement ?", aide: "Une fois de temps en temps, ou chaque semaine ?", options: TYPES },
+  { cle: "dispos", titre: "Quand êtes-vous disponible ?", aide: "En semaine, le week-end, ou les deux.", options: DISPOS },
   { cle: "budgets", titre: "Quel budget ?", aide: "Beaucoup d'événements sont gratuits.", options: BUDGETS },
   { cle: "zones", titre: "Où voulez-vous participer ?", aide: "Toute la MEL inclut Lille.", options: ZONES },
 ];
@@ -312,7 +324,7 @@ function afficherQCM() {
       <div class="heros-texte">
         <span class="logo-mot"><img src="logo.svg" alt="" width="32" height="32" /> ${APP_NAME}</span>
         <h1>Agir près de chez soi.</h1>
-        <p>Les événements associatifs de Lille et de la métropole, choisis selon vos envies en quatre questions.</p>
+        <p>Les événements associatifs de Lille et de la métropole, choisis selon vos envies en cinq questions.</p>
       </div>
       <button type="button" class="heros-bouton" id="heros-commencer">Commencer</button>
       <figure class="heros-photo">
@@ -399,10 +411,11 @@ $("#qcm-suivant").addEventListener("click", suivant);
 $("#qcm-precedent").addEventListener("click", () => { if (qcm.etape > 0) { sens = -1; qcm.etape--; afficherQCM(); } });
 
 // Cases à cocher des filtres (réutilisées dans le récapitulatif et le profil)
-const NOMS_FILTRES = { themes: "Thématiques", types: "Type d'engagement", budgets: "Budget", zones: "Zone" };
+const NOMS_FILTRES = { themes: "Thématiques", types: "Type d'engagement", dispos: "Disponibilités", budgets: "Budget", zones: "Zone" };
 const GROUPES = [
   { cle: "themes", icone: "heart", options: THEMES },
   { cle: "types", icone: "repeat", options: TYPES },
+  { cle: "dispos", icone: "clock", options: DISPOS },
   { cle: "budgets", icone: "wallet", options: BUDGETS },
   { cle: "zones", icone: "map-pin", options: ZONES },
 ];
@@ -600,6 +613,15 @@ function rafraichirTout() {
 const PAR_JOUR = 3;            // au-delà : bouton « Montrer plus »
 const joursDeplies = new Set();
 let jourActif = null;
+let semaineDebut = null;       // lundi (AAAA-MM-JJ) de la semaine affichée dans la barre des jours
+let moisDebut = null;          // 1er du mois (AAAA-MM-01) affiché quand on est dispo seulement le week-end
+let joursAvecEvenements = {};  // date -> événements qui correspondent aux filtres
+const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function lundiDe(iso) { const d = dateDe(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDe(d); }
+function decalerJours(iso, n) { const d = dateDe(iso); d.setDate(d.getDate() + n); return isoDe(d); }
+const premierDuMois = (iso) => iso.slice(0, 8) + "01";
+function decalerMois(iso, n) { const d = dateDe(iso); return isoDe(new Date(d.getFullYear(), d.getMonth() + n, 1)); }
+const weekendSeulement = () => etat.filtres.dispos?.length === 1 && etat.filtres.dispos[0] === "weekend";
 
 // Image de l'événement (photo publiée par la page source) ou, à défaut, pastille du thème
 function vignette(ev, classe = "vignette") {
@@ -633,26 +655,17 @@ function afficherCalendrier() {
   const liste = evenementsVisibles();
   const parDate = {};
   liste.forEach((e) => (parDate[e.date] ||= []).push(e));
-  const dates = Object.keys(parDate);
+  const dates = Object.keys(parDate).sort();
   if (!dates.includes(jourActif)) jourActif = dates[0] || null;
+  joursAvecEvenements = parDate;
   $("#calendrier-resume").textContent = liste.length
     ? `${liste.length} événement${liste.length > 1 ? "s" : ""} à venir selon vos filtres`
     : "";
 
-  // Barre des jours à faire défiler (façon Doctolib)
-  let moisPrecedent = "";
-  $("#jours").innerHTML = dates.map((d) => {
-    const date = dateDe(d);
-    const mois = date.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
-    const nouveauMois = mois !== moisPrecedent;
-    moisPrecedent = mois;
-    return `${nouveauMois ? `<span class="jours-mois">${mois}</span>` : ""}
-      <button type="button" class="jour-puce" data-aller-jour="${d}" aria-pressed="${d === jourActif}">
-        <span>${date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")}</span>
-        <strong>${date.getDate()}</strong>
-        <span class="jour-points">${parDate[d].slice(0, 3).map(() => "<i></i>").join("")}</span>
-      </button>`;
-  }).join("");
+  // Barre des jours : une semaine du lundi au dimanche (ou le mois entier si dispo seulement le week-end)
+  if (!semaineDebut) semaineDebut = lundiDe(jourActif || aujourdhuiISO());
+  if (!moisDebut) moisDebut = premierDuMois(jourActif || aujourdhuiISO());
+  dessinerBarreJours();
   $("#jours").hidden = !dates.length;
 
   $("#calendrier-liste").innerHTML = dates.length ? dates.map((d) => {
@@ -680,13 +693,96 @@ $("#calendrier-liste").addEventListener("click", (e) => {
   const plus = e.target.closest("[data-jour]");
   if (plus) { const d = plus.dataset.jour; joursDeplies.has(d) ? joursDeplies.delete(d) : joursDeplies.add(d); afficherCalendrier(); }
 });
+const dessinerBarreJours = () => (weekendSeulement() ? dessinerMois() : dessinerSemaine());
+
+// Case d'un jour : en marron s'il y a un événement pour vous (cliquable), en beige sinon
+function caseJour(d, aujourdhui, avecNom = true) {
+  const date = dateDe(d);
+  const nomJour = avecNom ? `<span>${date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")}</span>` : "";
+  const evs = joursAvecEvenements[d];
+  const ici = d === aujourdhui ? ' aria-current="date"' : "";
+  if (!evs) {
+    return `<span class="jour-puce jour-vide${d < aujourdhui ? " jour-passe" : ""}${estWeekend(d) ? " jour-weekend" : ""}"${ici}>
+      ${nomJour}<strong>${date.getDate()}</strong><span class="jour-points"></span></span>`;
+  }
+  return `<button type="button" class="jour-puce jour-plein" data-aller-jour="${d}" aria-pressed="${d === jourActif}"
+      aria-label="${majuscule(formaterDate(d))} : ${evs.length} événement${evs.length > 1 ? "s" : ""} pour vous"${ici}>
+      ${nomJour}<strong>${date.getDate()}</strong>
+      <span class="jour-points">${evs.slice(0, 3).map(() => "<i></i>").join("")}</span>
+    </button>`;
+}
+
+// Mois entier (dispo seulement le week-end) : grille du lundi au dimanche, flèches pour changer de mois
+function dessinerMois() {
+  const aujourdhui = aujourdhuiISO();
+  const dates = Object.keys(joursAvecEvenements).sort();
+  const premier = premierDuMois(aujourdhui);
+  const dernier = dates.length ? premierDuMois(dates[dates.length - 1]) : premier;
+  if (moisDebut < premier) moisDebut = premier;
+  if (moisDebut > dernier) moisDebut = dernier;
+  const d0 = dateDe(moisDebut);
+  const nbJours = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate();
+  const decalage = (d0.getDay() + 6) % 7; // cases vides avant le 1er (lundi = 0)
+  const jours = Array.from({ length: nbJours }, (_, i) => decalerJours(moisDebut, i));
+  const titre = majuscule(d0.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }));
+  $("#jours").classList.add("est-mois");
+  $("#jours").innerHTML = `
+    <div class="semaine-entete">
+      <button type="button" class="semaine-fleche" data-mois="-1" aria-label="Mois précédent" ${moisDebut <= premier ? "disabled" : ""}><i data-lucide="chevron-left"></i></button>
+      <span class="semaine-titre">${titre}</span>
+      <button type="button" class="semaine-fleche" data-mois="1" aria-label="Mois suivant" ${moisDebut >= dernier ? "disabled" : ""}><i data-lucide="chevron-right"></i></button>
+    </div>
+    <div class="mois-noms" aria-hidden="true">${["L", "M", "M", "J", "V", "S", "D"].map((n, i) => `<span${i > 4 ? ' class="nom-weekend"' : ""}>${n}</span>`).join("")}</div>
+    <div class="semaine-jours mois-jours">${'<span class="mois-blanc"></span>'.repeat(decalage)}${jours.map((d) => caseJour(d, aujourdhui, false)).join("")}</div>`;
+  icones();
+}
+
+// Semaine affichée : en marron les jours où il y a un événement pour vous, en beige les autres (non cliquables)
+function dessinerSemaine() {
+  $("#jours").classList.remove("est-mois");
+  const aujourdhui = aujourdhuiISO();
+  const dates = Object.keys(joursAvecEvenements).sort();
+  const premiere = lundiDe(aujourdhui);
+  const derniere = dates.length ? lundiDe(dates[dates.length - 1]) : premiere;
+  if (semaineDebut < premiere) semaineDebut = premiere;
+  if (semaineDebut > derniere) semaineDebut = derniere;
+  const jours = Array.from({ length: 7 }, (_, i) => decalerJours(semaineDebut, i));
+  const debut = dateDe(jours[0]);
+  const fin = dateDe(jours[6]);
+  const mois = (d) => d.toLocaleDateString("fr-FR", { month: "long" });
+  const titre = debut.getMonth() === fin.getMonth()
+    ? `${debut.getDate()} au ${fin.getDate()} ${mois(fin)}`
+    : `${debut.getDate()} ${mois(debut)} au ${fin.getDate()} ${mois(fin)}`;
+  $("#jours").innerHTML = `
+    <div class="semaine-entete">
+      <button type="button" class="semaine-fleche" data-semaine="-1" aria-label="Semaine précédente" ${semaineDebut <= premiere ? "disabled" : ""}><i data-lucide="chevron-left"></i></button>
+      <span class="semaine-titre">Semaine du ${titre}</span>
+      <button type="button" class="semaine-fleche" data-semaine="1" aria-label="Semaine suivante" ${semaineDebut >= derniere ? "disabled" : ""}><i data-lucide="chevron-right"></i></button>
+    </div>
+    <div class="semaine-jours">${jours.map((d) => caseJour(d, aujourdhui)).join("")}</div>`;
+  icones();
+}
+
 $("#jours").addEventListener("click", (e) => {
+  const fleche = e.target.closest("[data-semaine]");
+  if (fleche) {
+    semaineDebut = decalerJours(semaineDebut, 7 * Number(fleche.dataset.semaine));
+    dessinerSemaine();
+    return;
+  }
+  const flecheMois = e.target.closest("[data-mois]");
+  if (flecheMois) {
+    moisDebut = decalerMois(moisDebut, Number(flecheMois.dataset.mois));
+    dessinerMois();
+    return;
+  }
   const b = e.target.closest("[data-aller-jour]");
   if (!b) return;
   jourActif = b.dataset.allerJour;
   $("#jours").querySelectorAll(".jour-puce").forEach((x) => x.setAttribute("aria-pressed", x === b));
   const cible = document.getElementById(`jour-${jourActif}`);
-  const haut = $("#jours").getBoundingClientRect().height + $(".entete").getBoundingClientRect().height + 16;
+  const barre = $("#jours").classList.contains("est-mois") ? 0 : $("#jours").getBoundingClientRect().height;
+  const haut = barre + $(".entete").getBoundingClientRect().height + 16;
   window.scrollTo({ top: cible.getBoundingClientRect().top + window.scrollY - haut, behavior: "smooth" });
 });
 
