@@ -444,7 +444,7 @@ function brancherCases(racine, filtres, apres) {
    pour ne pas toucher à index.html. */
 // Sections affichées sur chaque page
 const PAGES = {
-  accueil: ["haut", "vue-engager", "vue-chiffres", "vue-une"],
+  accueil: ["haut", "vue-engager", "vue-chiffres"],
   calendrier: ["vue-calendrier"],
   carte: ["vue-carte"],
   profil: ["vue-profil"],
@@ -511,12 +511,8 @@ function construireSite() {
   const chiffres = document.createElement("section");
   chiffres.id = "vue-chiffres";
   chiffres.className = "vue";
-  const une = document.createElement("section");
-  une.id = "vue-une";
-  une.className = "vue";
-  // Ordre : accueil, calendrier, carte, chiffres, à la une, espace association, profil
+  // Ordre : accueil, calendrier, carte, chiffres, espace association, profil
   main.insertBefore(chiffres, $("#vue-profil"));
-  main.insertBefore(une, $("#vue-profil"));
   main.insertBefore($("#vue-organisateur"), $("#vue-profil"));
 
   const pied = document.createElement("footer");
@@ -539,7 +535,6 @@ function construireSite() {
     const p = e.target.closest("[data-aller-page]");
     if (p) allerA(p.dataset.allerPage);
   });
-  une.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
   window.addEventListener("scroll", () => entete.classList.toggle("defile", window.scrollY > 10), { passive: true });
 }
 
@@ -564,7 +559,6 @@ function ouvrirSite() {
   afficherCalendrier();
   afficherCarte();
   afficherChiffres();
-  afficherUne();
   afficherOrganisateur();
   afficherProfil();
   afficherPied();
@@ -598,7 +592,6 @@ function rafraichir() {
   afficherHeros();
   afficherCalendrier();
   afficherChiffres();
-  afficherUne();
   afficherProfil();
 }
 function rafraichirTout() {
@@ -1228,25 +1221,6 @@ function afficherChiffres() {
   compact.innerHTML = blocs.map((b, i) => `<div class="chiffre-mini ${b.classe}"><strong>${b.n}</strong><span>${courts[i]}</span></div>`).join("");
 }
 
-// À la une : le prochain événement pour vous, mis en avant comme une citation
-function afficherUne() {
-  const ev = evenementsVisibles()[0];
-  const zone = $("#vue-une");
-  zone.hidden = !ev;
-  if (!ev) return;
-  const phrase = ev.description.split(/(?<=\.)\s/)[0];
-  zone.innerHTML = `
-    <div class="une">
-      <div class="une-carte">
-        <p class="surtitre">Prochain rendez-vous</p>
-        <blockquote>${echapper(phrase)}</blockquote>
-        <p class="une-signature"><strong>${echapper(ev.titre)}</strong><br />${echapper(ev.asso)} · ${majuscule(formaterDate(ev.date))}${ev.heure ? ` · ${heureTexte(ev.heure)}` : ""}</p>
-        <button type="button" class="bouton bouton-principal" data-ouvrir="${ev.id}">Voir la fiche</button>
-      </div>
-      ${ev.image ? `<figure class="une-photo${ev.logo ? " est-logo" : ""}" style="--fond-image:url('${echapper(ev.image)}')"><img src="${echapper(ev.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></figure>` : ""}
-    </div>`;
-}
-
 // Bas de page : grande photo puis pied marron
 function afficherPied() {
   const ph = PHOTOS[PIED_PHOTOS[pageActive]] || PHOTOS.velo;
@@ -1338,7 +1312,7 @@ function afficherProfil() {
   brancherCases($("#profil-filtres"), etat.filtres, () => {
     sauver(); joursDeplies.clear();
     $(".profil-tete .sous-titre").textContent = `${nbAVenir()}`;
-    afficherHeros(); afficherCalendrier(); afficherCarte(); afficherChiffres(); afficherUne(); icones();
+    afficherHeros(); afficherCalendrier(); afficherCarte(); afficherChiffres(); icones();
   });
   $("#relancer-qcm").addEventListener("click", () => ouvrirQCM(true));
   $("#profil-filtres-repli").addEventListener("toggle", (e) => (filtresOuverts = e.currentTarget.open));
