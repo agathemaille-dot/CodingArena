@@ -1,9 +1,8 @@
 /* =========================================================
    LilleAsso : toute la logique de l'application
    - QCM d'accueil + validation des filtres
-   - Onglet Calendrier (liste par date, « Montrer plus »)
-   - Onglet Carte (Leaflet)
-   - Onglet Profil (filtres, favoris, paramètres, déconnexion)
+   - Puis une seule page qu'on fait défiler, avec les onglets en haut :
+     accueil, Calendrier, Carte (Leaflet), chiffres, à la une, espace association, Profil
    - Espace organisateur (abonnement simulé, ajout d'événement, vérification)
    Les données de départ sont dans data.js (EVENEMENTS, THEMES, TYPES, BUDGETS, ZONES, QUARTIERS).
    ========================================================= */
@@ -194,8 +193,7 @@ function suivant() {
   etat.filtres = qcm.filtres;
   sauver();
   $("#onboarding").hidden = true;
-  $("#app").hidden = false;
-  allerA("calendrier");
+  ouvrirSite();
   toast("Filtres enregistrés");
 }
 $("#qcm-suivant").addEventListener("click", suivant);
@@ -229,40 +227,138 @@ function brancherCases(racine, filtres, apres) {
 /* =========================================================
    2. NAVIGATION
    ========================================================= */
-let ongletActuel = "calendrier";
-function allerA(onglet) {
-  ongletActuel = onglet;
-  ["calendrier", "carte", "profil", "organisateur"].forEach((v) => ($(`#vue-${v}`).hidden = v !== onglet));
-  const actif = onglet === "organisateur" ? "profil" : onglet;
-  document.querySelectorAll(".nav-lien").forEach((b) => {
-    b.classList.toggle("actif", b.dataset.onglet === actif);
-    if (b.dataset.onglet === actif) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+/* Le site est une seule page qu'on fait défiler : en-tête fixe avec les onglets en haut,
+   puis toutes les sections les unes sous les autres. Les éléments en plus (en-tête, accueil,
+   chiffres, « à la une », pied de page) sont créés ici pour ne pas toucher à index.html. */
+const SECTIONS = [
+  { id: "calendrier", label: "Calendrier" },
+  { id: "carte", label: "Carte" },
+  { id: "profil", label: "Profil" },
+];
+let siteConstruit = false;
+function construireSite() {
+  if (siteConstruit) return;
+  siteConstruit = true;
+  const app = $("#app");
+  const main = $("main.contenu");
+
+  const entete = document.createElement("header");
+  entete.className = "entete";
+  entete.innerHTML = `
+    <div class="entete-ligne">
+      <a href="#haut" class="logo-mot entete-logo" data-aller="haut"><img src="logo.svg" alt="" width="34" height="34" /> ${APP_NAME}</a>
+      <nav class="entete-nav" id="entete-nav" aria-label="Sections">
+        ${SECTIONS.map((s) => `<a href="#vue-${s.id}" class="entete-lien" data-aller="${s.id}">${s.label}</a>`).join("")}
+        <a href="#vue-organisateur" class="entete-bouton" data-aller="organisateur">Espace association</a>
+      </nav>
+      <button type="button" class="entete-burger" id="entete-burger" aria-expanded="false" aria-controls="entete-nav" aria-label="Ouvrir le menu"><i data-lucide="menu"></i></button>
+    </div>`;
+  app.insertBefore(entete, app.firstChild);
+
+  const heros = document.createElement("section");
+  heros.id = "haut";
+  heros.className = "section-heros";
+  main.insertBefore(heros, main.firstChild);
+
+  const chiffres = document.createElement("section");
+  chiffres.id = "vue-chiffres";
+  chiffres.className = "vue";
+  const une = document.createElement("section");
+  une.id = "vue-une";
+  une.className = "vue";
+  // Ordre : accueil, calendrier, carte, chiffres, à la une, espace association, profil
+  main.insertBefore(chiffres, $("#vue-profil"));
+  main.insertBefore(une, $("#vue-profil"));
+  main.insertBefore($("#vue-organisateur"), $("#vue-profil"));
+
+  const pied = document.createElement("footer");
+  pied.className = "pied";
+  pied.id = "pied";
+  app.insertBefore(pied, $(".barre-bas"));
+
+  ["calendrier", "carte", "chiffres", "une", "organisateur", "profil"].forEach((v) => ($(`#vue-${v}`).hidden = false));
+
+  // Clics sur les onglets, le logo et les boutons qui mènent à une section
+  app.addEventListener("click", (e) => {
+    const lien = e.target.closest("a[data-aller]");
+    if (!lien) return;
+    e.preventDefault();
+    allerA(lien.dataset.aller);
   });
-  if (onglet === "calendrier") afficherCalendrier();
-  if (onglet === "carte") afficherCarte();
-  if (onglet === "profil") afficherProfil();
-  if (onglet === "organisateur") afficherOrganisateur();
+  $("#entete-burger").addEventListener("click", () => basculerMenu());
+  heros.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
+  une.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
+  pied.addEventListener("click", (e) => { if (e.target.closest("#pied-deco")) { allerA("profil"); confirmerDeconnexion = true; afficherProfil(); } });
+
+  // Onglet en gras selon la section visible à l'écran
+  const observateur = new IntersectionObserver((entrees) => {
+    entrees.forEach((en) => {
+      if (!en.isIntersecting) return;
+      const id = en.target.id.replace("vue-", "");
+      document.querySelectorAll(".entete [data-aller]").forEach((a) => {
+        const actif = a.dataset.aller === id;
+        a.classList.toggle("actif", actif);
+        if (actif) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+      });
+    });
+  }, { rootMargin: "-45% 0px -50% 0px" });
+  ["haut", "vue-calendrier", "vue-carte", "vue-chiffres", "vue-une", "vue-organisateur", "vue-profil"].forEach((id) => observateur.observe(document.getElementById(id)));
+  window.addEventListener("scroll", () => entete.classList.toggle("defile", window.scrollY > 10), { passive: true });
+}
+
+function basculerMenu(ouvrir) {
+  const entete = $(".entete");
+  const ouvert = ouvrir ?? !entete.classList.contains("menu-ouvert");
+  entete.classList.toggle("menu-ouvert", ouvert);
+  const b = $("#entete-burger");
+  b.setAttribute("aria-expanded", ouvert);
+  b.setAttribute("aria-label", ouvert ? "Fermer le menu" : "Ouvrir le menu");
+  b.innerHTML = `<i data-lucide="${ouvert ? "x" : "menu"}"></i>`;
+  icones();
+}
+
+// Affiche le site (après le questionnaire ou au démarrage) et dessine toutes les sections
+function ouvrirSite() {
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual"; // toujours repartir de l'accueil
+  construireSite();
+  $("#app").hidden = false;
+  afficherHeros();
+  afficherCalendrier();
+  afficherCarte();
+  afficherChiffres();
+  afficherUne();
+  afficherOrganisateur();
+  afficherProfil();
+  afficherPied();
   window.scrollTo({ top: 0 });
   icones();
 }
-// Redessine l'onglet affiché (après un favori par exemple), sans remonter en haut ni recadrer la carte
-function rafraichir() {
-  if (ongletActuel === "calendrier") afficherCalendrier();
-  if (ongletActuel === "profil") afficherProfil();
+
+// Fait défiler la page jusqu'à une section
+function allerA(onglet) {
+  basculerMenu(false);
+  const cible = onglet === "haut" ? document.body : document.getElementById(`vue-${onglet}`);
+  if (!cible) return;
+  if (onglet === "haut") window.scrollTo({ top: 0, behavior: "smooth" });
+  else cible.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-document.querySelectorAll(".nav-lien").forEach((b) => b.addEventListener("click", () => allerA(b.dataset.onglet)));
+
+// Redessine les sections qui dépendent des filtres ou des favoris
+function rafraichir() {
+  afficherHeros();
+  afficherCalendrier();
+  afficherChiffres();
+  afficherUne();
+  afficherProfil();
+}
+function rafraichirTout() {
+  rafraichir();
+  afficherCarte();
+}
 $("#retour-profil").addEventListener("click", () => allerA("profil"));
 
-// Tiroir ouvrable / rétractable (ordinateur)
-function majTiroir() {
-  $("#app").classList.toggle("menu-replie", etat.menuReplie);
-  const b = $("#tiroir-bouton");
-  b.setAttribute("aria-label", etat.menuReplie ? "Déplier le menu" : "Replier le menu");
-  b.innerHTML = `<i data-lucide="${etat.menuReplie ? "panel-left-open" : "panel-left-close"}"></i>`;
-  icones();
-  setTimeout(() => carte && carte.invalidateSize(), 300);
-}
-$("#tiroir-bouton").addEventListener("click", () => { etat.menuReplie = !etat.menuReplie; sauver(); majTiroir(); });
+// L'ancien menu latéral et la barre du bas restent dans index.html mais sont masqués (voir style.css) :
+// la navigation passe par les onglets de l'en-tête.
 
 /* =========================================================
    3. ONGLET CALENDRIER
@@ -359,7 +455,7 @@ $("#jours").addEventListener("click", (e) => {
   jourActif = b.dataset.allerJour;
   $("#jours").querySelectorAll(".jour-puce").forEach((x) => x.setAttribute("aria-pressed", x === b));
   const cible = document.getElementById(`jour-${jourActif}`);
-  const haut = $("#jours").getBoundingClientRect().height + 16;
+  const haut = $("#jours").getBoundingClientRect().height + $(".entete").getBoundingClientRect().height + 16;
   window.scrollTo({ top: cible.getBoundingClientRect().top + window.scrollY - haut, behavior: "smooth" });
 });
 
@@ -528,18 +624,90 @@ function basculerFavori(id) {
    6. ONGLET PROFIL & PARAMÈTRES
    ========================================================= */
 let confirmerDeconnexion = false;
-// Blocs de chiffres de hauteurs différentes (inspirés des « Impact in Numbers »)
-function chiffresProfil() {
+// Photo d'un événement à venir (de préférence parmi ceux qui vous correspondent), hors logos,
+// en évitant celles déjà montrées ailleurs sur la page
+function photoVitrine(sauf = []) {
+  const ok = (e) => e.image && !e.logo && !sauf.includes(e.id);
+  return evenementsVisibles().find(ok) || EVENEMENTS.filter((e) => e.date >= aujourdhuiISO()).find(ok);
+}
+
+// Accueil : gros titre sur bloc jaune, bouton marron, grande photo avec pastille
+function afficherHeros() {
+  const n = evenementsVisibles().length;
+  const v = photoVitrine([evenementsVisibles()[0]?.id]);
+  $("#haut").innerHTML = `
+    <div class="heros heros-site">
+      <div class="heros-texte">
+        <span class="heros-salut">Bonjour ${echapper(etat.profil.prenom)}</span>
+        <h1>Agir près de chez soi.</h1>
+        <p>Les événements associatifs de Lille et de la métropole, triés selon vos envies.</p>
+      </div>
+      <a href="#vue-calendrier" class="heros-bouton" data-aller="calendrier">Voir les événements</a>
+      <figure class="heros-photo">
+        ${v ? `<img src="${echapper(v.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}
+        <figcaption class="heros-pastille"><strong>${n} événement${n > 1 ? "s" : ""}</strong><span>à venir pour vous</span></figcaption>
+        ${v ? `<button type="button" class="heros-credit" data-ouvrir="${v.id}">${echapper(v.titre)} · Image : ${echapper(v.credit || "")}</button>` : ""}
+      </figure>
+    </div>`;
+}
+
+// En chiffres : blocs de hauteurs différentes
+function afficherChiffres() {
   const visibles = evenementsVisibles();
+  const assos = new Set(visibles.map((e) => e.asso)).size;
   const blocs = [
     { n: visibles.length, texte: "événements à venir pour vous", classe: "chiffre-jaune" },
-    { n: etat.favoris.length, texte: etat.favoris.length > 1 ? "favoris" : "favori", classe: "chiffre-latte" },
+    { n: assos, texte: assos > 1 ? "associations" : "association", classe: "chiffre-latte" },
     { n: visibles.filter((e) => e.prix === 0).length, texte: "gratuits", classe: "chiffre-brun" },
-    { n: new Set(visibles.flatMap((e) => e.filtres.themes)).size, texte: "thématiques", classe: "chiffre-beurre" },
+    { n: etat.favoris.length, texte: etat.favoris.length > 1 ? "favoris" : "favori", classe: "chiffre-beurre" },
   ];
-  return `<section class="chiffres" aria-label="En chiffres">${blocs.map((b, i) => `
-    <div class="chiffre ${b.classe}" style="--hauteur:${[150, 120, 175, 135][i]}px"><strong>${b.n}</strong><span>${b.texte}</span></div>`).join("")}
-  </section>`;
+  $("#vue-chiffres").innerHTML = `
+    <header class="vue-entete">
+      <p class="surtitre">En chiffres</p>
+      <h1>Votre sélection</h1>
+    </header>
+    <div class="chiffres">${blocs.map((b, i) => `
+      <div class="chiffre ${b.classe}" style="--hauteur:${[230, 170, 290, 200][i]}px"><strong>${b.n}</strong><span>${b.texte}</span></div>`).join("")}
+    </div>`;
+}
+
+// À la une : le prochain événement pour vous, mis en avant comme une citation
+function afficherUne() {
+  const ev = evenementsVisibles()[0];
+  const zone = $("#vue-une");
+  zone.hidden = !ev;
+  if (!ev) return;
+  const phrase = ev.description.split(/(?<=\.)\s/)[0];
+  zone.innerHTML = `
+    <div class="une">
+      <div class="une-carte">
+        <p class="surtitre">Prochain rendez-vous</p>
+        <blockquote>${echapper(phrase)}</blockquote>
+        <p class="une-signature"><strong>${echapper(ev.titre)}</strong><br />${echapper(ev.asso)} · ${majuscule(formaterDate(ev.date))}${ev.heure ? ` · ${heureTexte(ev.heure)}` : ""}</p>
+        <button type="button" class="bouton bouton-principal" data-ouvrir="${ev.id}">Voir la fiche</button>
+      </div>
+      ${ev.image ? `<figure class="une-photo${ev.logo ? " est-logo" : ""}"><img src="${echapper(ev.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></figure>` : ""}
+    </div>`;
+}
+
+// Bas de page : grande photo puis pied marron
+function afficherPied() {
+  const premier = evenementsVisibles()[0]?.id;
+  const v = photoVitrine([premier, photoVitrine([premier])?.id]);
+  $("#pied").innerHTML = `
+    ${v ? `<figure class="pied-photo"><img src="${echapper(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></figure>` : ""}
+    <div class="pied-bloc">
+      <div class="pied-haut">
+        <span class="pied-logo"><img src="logo.svg" alt="" width="52" height="52" /> ${APP_NAME}</span>
+        <a href="#vue-organisateur" class="pied-bouton" data-aller="organisateur">Publier un événement</a>
+      </div>
+      <div class="pied-colonnes">
+        <div><strong>Explorer</strong>${SECTIONS.map((s) => `<a href="#vue-${s.id}" data-aller="${s.id}">${s.label}</a>`).join("")}</div>
+        <div><strong>Sources</strong><span>Sites officiels des associations et de la Ville de Lille</span></div>
+        <div><strong>Vos données</strong><span>Enregistrées sur cet appareil uniquement</span><button type="button" id="pied-deco">Se déconnecter</button></div>
+      </div>
+      <p class="pied-mention">© 2026 ${APP_NAME} · Lille et métropole</p>
+    </div>`;
 }
 const nbAVenir = () => { const n = evenementsVisibles().length; return `${n} événement${n > 1 ? "s" : ""} à venir pour vous`; };
 function afficherProfil() {
@@ -554,14 +722,6 @@ function afficherProfil() {
       <div><h2 style="margin:0">${echapper(p.prenom) || "Mon profil"}</h2>
         <p class="sous-titre">${nbAVenir()}</p></div>
     </div>
-
-    ${chiffresProfil()}
-
-    <button type="button" class="bandeau-orga" id="aller-orga">
-      <span><strong>Espace association</strong>
-        <span>${etat.abonnement ? "Abonnement actif : publiez un événement" : "Publiez vos événements sur " + APP_NAME}</span></span>
-      <i data-lucide="chevron-right" style="margin-left:auto"></i>
-    </button>
 
     <section class="carte-blanche">
       <h2>Mes filtres</h2>
@@ -602,14 +762,18 @@ function afficherProfil() {
   // Favoris passés masqués si le paramètre est décoché
   if (!p.rappels) $("#profil-contenu").querySelectorAll(".favori-ligne").forEach((l) => { if (l.textContent.includes("· passé")) l.hidden = true; });
 
-  brancherCases($("#profil-filtres"), etat.filtres, () => { sauver(); joursDeplies.clear(); $(".profil-tete .sous-titre").textContent = `${nbAVenir()}`; });
+  // Changer un filtre met à jour tout le site (sans redessiner le profil, pour garder la case active)
+  brancherCases($("#profil-filtres"), etat.filtres, () => {
+    sauver(); joursDeplies.clear();
+    $(".profil-tete .sous-titre").textContent = `${nbAVenir()}`;
+    afficherHeros(); afficherCalendrier(); afficherCarte(); afficherChiffres(); afficherUne(); icones();
+  });
   $("#relancer-qcm").addEventListener("click", () => ouvrirQCM(true));
-  $("#aller-orga").addEventListener("click", () => allerA("organisateur"));
   const champPrenom = $("#param-prenom");
   champPrenom.addEventListener("change", () => {
     const v = champPrenom.value.trim().slice(0, 30);
     if (!v) { champPrenom.value = p.prenom; return; }
-    etat.profil.prenom = v; sauver(); afficherProfil(); toast("Prénom enregistré");
+    etat.profil.prenom = v; sauver(); afficherProfil(); afficherHeros(); toast("Prénom enregistré");
   });
   $("#param-rappels").addEventListener("change", (e) => { etat.profil.rappels = e.target.checked; sauver(); afficherProfil(); });
   $("#deconnexion")?.addEventListener("click", () => { confirmerDeconnexion = true; afficherProfil(); });
@@ -621,7 +785,7 @@ $("#profil-contenu").addEventListener("click", (e) => {
   const o = e.target.closest("[data-ouvrir]");
   if (o) return ouvrirFiche(o.dataset.ouvrir);
   const r = e.target.closest("[data-retirer]");
-  if (r) { basculerFavori(r.dataset.retirer); afficherProfil(); }
+  if (r) { basculerFavori(r.dataset.retirer); rafraichir(); icones(); }
 });
 
 function seDeconnecter() {
@@ -757,7 +921,7 @@ $("#organisateur-contenu").addEventListener("click", (e) => {
   if (s) {
     etat.evenementsAjoutes = etat.evenementsAjoutes.filter((x) => x.id !== s.dataset.supprimer);
     etat.favoris = etat.favoris.filter((x) => x !== s.dataset.supprimer);
-    sauver(); toast("Événement retiré"); afficherOrganisateur();
+    sauver(); toast("Événement retiré"); afficherOrganisateur(); rafraichirTout(); icones();
   }
 });
 
@@ -817,6 +981,8 @@ function verifierEtPublier(form) {
       const visible = correspond(ev);
       toast(visible ? "Événement publié : il apparaît dans le Calendrier et sur la Carte" : "Événement publié (il ne correspond pas à vos propres filtres)");
       afficherOrganisateur();
+      rafraichirTout();
+      icones();
     }, 900);
   }, 1100);
 }
@@ -824,6 +990,5 @@ function verifierEtPublier(form) {
 /* =========================================================
    DÉMARRAGE
    ========================================================= */
-majTiroir();
-if (etat.connecte) { $("#app").hidden = false; allerA("calendrier"); }
+if (etat.connecte) ouvrirSite();
 else ouvrirQCM();
