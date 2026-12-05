@@ -1,5 +1,5 @@
 /* =========================================================
-   LilleAsso : toute la logique de l'application
+   LocalisAsso : toute la logique de l'application
    - QCM d'accueil + validation des filtres
    - Puis une seule page qu'on fait défiler, avec les onglets en haut :
      accueil, Calendrier, Carte (Leaflet), chiffres, à la une, espace association, Profil
@@ -36,7 +36,7 @@ function toast(message) {
 }
 
 // ---------- Stockage sur l'appareil (localStorage) ----------
-const CLE = "lilleasso";
+const CLE = "localisasso";
 const ETAT_VIDE = {
   connecte: false,
   profil: { prenom: "", rappels: true },
@@ -438,6 +438,14 @@ const PAGES = {
   organisateur: ["vue-organisateur"],
 };
 let pageActive = "accueil";
+// Barre d'icônes en bas de l'écran sur téléphone (façon appli) : mêmes pages que les onglets du haut
+const ONGLETS_APPLI = [
+  { id: "accueil", label: "Accueil", icone: "house" },
+  { id: "calendrier", label: "Calendrier", icone: "calendar-days" },
+  { id: "carte", label: "Carte", icone: "map" },
+  { id: "profil", label: "Profil", icone: "user-round" },
+  { id: "organisateur", label: "Asso", icone: "megaphone" },
+];
 const SECTIONS = [
   { id: "accueil", label: "Accueil" },
   { id: "calendrier", label: "Calendrier" },
@@ -463,6 +471,19 @@ function construireSite() {
       <button type="button" class="entete-burger" id="entete-burger" aria-expanded="false" aria-controls="entete-nav" aria-label="Ouvrir le menu"><i data-lucide="menu"></i></button>
     </div>`;
   app.insertBefore(entete, app.firstChild);
+
+  const barreAppli = document.createElement("nav");
+  barreAppli.className = "barre-appli";
+  barreAppli.setAttribute("aria-label", "Pages");
+  barreAppli.innerHTML = ONGLETS_APPLI.map((o) =>
+    `<a href="#${o.id}" class="barre-appli-lien" data-aller="${o.id}"><i data-lucide="${o.icone}"></i><span>${o.label}</span></a>`).join("");
+  app.appendChild(barreAppli);
+  barreAppli.addEventListener("click", (e) => {
+    const lien = e.target.closest("a[data-aller]");
+    if (!lien) return;
+    e.preventDefault();
+    allerA(lien.dataset.aller);
+  });
 
   const heros = document.createElement("section");
   heros.id = "haut";
@@ -540,7 +561,7 @@ function allerA(page) {
   pageActive = page;
   const visibles = new Set(PAGES[page]);
   Object.values(PAGES).flat().forEach((id) => (document.getElementById(id).hidden = !visibles.has(id)));
-  document.querySelectorAll(".entete [data-aller]").forEach((a) => {
+  document.querySelectorAll(".entete [data-aller], .barre-appli [data-aller]").forEach((a) => {
     const actif = a.dataset.aller === page;
     a.classList.toggle("actif", actif);
     if (actif) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -995,7 +1016,34 @@ const ENGAGER_CHIFFRES = [
   { chiffre: "72 %", texte: "y associent la convivialité : on s'engage aussi pour rencontrer du monde", source: "orva" },
   { chiffre: "55 %", texte: "des associations jugent que mieux se faire connaître est le levier le plus efficace pour trouver des bénévoles", source: "orva" },
 ];
-const lienSource = (cle) => `<a class="engager-source" href="${SOURCES[cle].lien}" target="_blank" rel="noopener noreferrer">Source : ${echapper(SOURCES[cle].nom)}</a>`;
+// Petit bouton « i » entouré à côté d'un chiffre : la source s'affiche dans une bulle au survol ou au toucher
+let numeroSource = 0;
+const infoSource = (cle) => {
+  const id = `source-${++numeroSource}`;
+  return `<span class="info-source">
+    <button type="button" class="info-bouton" aria-label="Voir la source" aria-expanded="false" aria-controls="${id}"><i data-lucide="info"></i></button>
+    <span class="info-bulle" id="${id}" role="tooltip">Source : ${echapper(SOURCES[cle].nom)}
+      <a href="${SOURCES[cle].lien}" target="_blank" rel="noopener noreferrer">Voir le document</a></span>
+  </span>`;
+};
+// Au toucher (téléphone) : ouvre ou ferme la bulle ; un toucher ailleurs la ferme
+function fermerBulles(sauf) {
+  document.querySelectorAll(".info-source.ouvert").forEach((el) => {
+    if (el === sauf) return;
+    el.classList.remove("ouvert");
+    el.querySelector(".info-bouton").setAttribute("aria-expanded", "false");
+  });
+}
+document.addEventListener("click", (e) => {
+  const bouton = e.target.closest(".info-bouton");
+  if (!bouton) { if (!e.target.closest(".info-bulle")) fermerBulles(); return; }
+  const info = bouton.parentNode;
+  const ouvert = !info.classList.contains("ouvert");
+  fermerBulles(info);
+  info.classList.toggle("ouvert", ouvert);
+  bouton.setAttribute("aria-expanded", ouvert);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermerBulles(); });
 
 function afficherEngager() {
   $("#vue-engager").innerHTML = `
@@ -1010,16 +1058,16 @@ function afficherEngager() {
           <figcaption>${echapper(b.photo.legende)} · Photo : ${echapper(b.photo.credit)}</figcaption>
         </figure>`;
       const texte = `<div class="damier-texte damier-${i % 2 ? "jaune" : "beurre"}">
-          <strong class="damier-chiffre">${b.chiffre}</strong>
+          <div class="chiffre-ligne"><strong class="damier-chiffre">${b.chiffre}</strong>${infoSource(b.source)}</div>
           <h2>${b.titre}</h2>
           <p>${b.texte}</p>
-          ${lienSource(b.source)}
         </div>`;
       return `<div class="damier-ligne${i % 2 ? " inverse" : ""}">${photo}${texte}</div>`;
     }).join("")}</div>
     <div class="grands-chiffres">${ENGAGER_CHIFFRES.map((c) => `
-      <div class="grand-chiffre"><strong>${c.chiffre}</strong><p>${c.texte}</p>${lienSource(c.source)}</div>`).join("")}
+      <div class="grand-chiffre"><div class="chiffre-ligne"><strong>${c.chiffre}</strong>${infoSource(c.source)}</div><p>${c.texte}</p></div>`).join("")}
     </div>`;
+  icones();
 }
 
 // En chiffres : blocs de hauteurs différentes

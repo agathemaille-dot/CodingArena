@@ -2,7 +2,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap");
 
 /* =========================================================
-   LilleAsso : charte graphique marron et jaune (blocs en aplats, gros titres)
+   LocalisAsso : charte graphique marron et jaune (blocs en aplats, gros titres)
    et mise en page responsive. Modifier les couleurs ici, tout le site suit.
    ========================================================= */
 :root {
@@ -745,4 +745,126 @@ main.contenu > [hidden] { display: none !important; }
 @media (min-width: 860px) {
   .heros-site { grid-template-rows: 1fr; }
   .heros-site .heros-photo { grid-row: 1; }
+}
+
+/* =========================================================
+   CORRECTIFS MOBILE
+   ========================================================= */
+@media (max-width: 760px) {
+  /* Carte : zoom en bas à droite, les filtres prennent toute la largeur en haut */
+  #carte .leaflet-top.leaflet-right { top: auto; bottom: 26px; }
+  .carte-filtres { right: 12px; }
+
+  /* Pourquoi s'engager : photos et blocs plus compacts */
+  .damier-photo { min-height: 200px; }
+  .damier-texte { padding: 22px 20px; gap: 8px; }
+  .damier-chiffre { font-size: 3.2rem; }
+  .damier-texte h2 { font-size: 1.3rem; }
+  .damier-texte p { font-size: .95rem; }
+  .engager-source { font-size: .72rem; }
+
+  /* Petits chiffres : on les fait glisser de côté au lieu de les empiler */
+  .grands-chiffres {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    gap: 10px; margin: 24px -16px 0; padding: 0 16px 4px;
+  }
+  .grands-chiffres::-webkit-scrollbar { display: none; }
+  .grand-chiffre { scroll-snap-align: center; background: var(--fond); border-radius: 22px; padding: 18px 16px; }
+  .grand-chiffre + .grand-chiffre { border-top: 0; }
+  .grand-chiffre strong { font-size: 2.6rem; }
+
+  /* À la une : photo un peu moins haute */
+  .une-photo { min-height: 210px; }
+}
+@media (max-width: 520px) {
+  /* En chiffres : même hauteur pour une même valeur, même si le texte fait 3 lignes */
+  .chiffre { min-height: calc(var(--hauteur) * .85); padding: 16px; }
+  .chiffre span { font-size: .88rem; line-height: 1.25; }
+}
+
+/* =========================================================
+   TÉLÉPHONE FAÇON APPLI (moins de 760 px)
+   Barre d'icônes en bas, en-tête réduit au logo, pas de pied de page,
+   accueil plus court avec des cartes à faire glisser.
+   ========================================================= */
+:root { --barre-appli: 64px; }
+.barre-appli { display: none; }
+@media (max-width: 760px) {
+  /* Navigation : barre d'icônes fixe en bas */
+  .barre-appli {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
+    height: calc(var(--barre-appli) + env(safe-area-inset-bottom)); padding: 0 6px env(safe-area-inset-bottom);
+    background: rgba(250, 244, 233, .92); backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px);
+    border-top: 1px solid var(--separateur);
+  }
+  .barre-appli-lien {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    color: var(--texte-leger); font-size: .68rem; font-weight: 600; -webkit-tap-highlight-color: transparent;
+  }
+  .barre-appli-lien:hover { text-decoration: none; }
+  .barre-appli-lien svg.lucide { width: 24px; height: 24px; padding: 3px 14px; box-sizing: content-box; border-radius: 999px; transition: background .2s; }
+  .barre-appli-lien.actif { color: var(--accent); }
+  .barre-appli-lien.actif svg.lucide { background: var(--jaune); }
+
+  /* En-tête : juste le logo, plus de menu burger */
+  :root { --entete: 58px; }
+  .entete-burger, .entete-nav { display: none !important; }
+
+  /* Pas de grand pied de page façon site web */
+  #pied { display: none; }
+  .contenu { padding-bottom: calc(var(--barre-appli) + 20px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(var(--barre-appli) + 16px + env(safe-area-inset-bottom)); }
+  .carte { height: calc(100vh - var(--entete) - var(--barre-appli) - 150px); min-height: 360px; }
+
+  /* Accueil plus court : carte de bienvenue compacte */
+  .heros-site { min-height: 0; gap: 10px; }
+  .heros-site .heros-texte { padding: 22px 20px 24px; gap: 10px; }
+  .heros-site h1 { font-size: 2.9rem; margin-top: 4px; }
+  .heros-site .heros-texte p { font-size: .98rem; }
+  .heros-site .heros-photo { min-height: 0; height: 230px; }
+
+  /* Pourquoi s'engager : cartes photo + chiffre à faire glisser */
+  .engager-entete h1 { font-size: 2.1rem; }
+  .damier {
+    grid-auto-flow: column; grid-auto-columns: 86%; gap: 10px;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    margin: 0 -16px; padding: 0 16px 4px;
+  }
+  .damier::-webkit-scrollbar { display: none; }
+  .damier-ligne { scroll-snap-align: center; grid-template-rows: 170px 1fr; gap: 0; border-radius: 26px; overflow: hidden; }
+  .damier-photo { min-height: 0; border-radius: 0; }
+  .damier-texte { border-radius: 0; }
+}
+@media (max-width: 760px) {
+  /* Les cartes à faire glisser commencent toujours par la première, alignée à gauche */
+  .damier, .grands-chiffres { scroll-padding: 0 16px; }
+  .damier-ligne, .grand-chiffre { scroll-snap-align: start; }
+}
+
+/* =========================================================
+   SOURCES : bouton « i » entouré à côté du chiffre, bulle au survol / au toucher
+   ========================================================= */
+.chiffre-ligne { position: relative; display: flex; align-items: flex-start; gap: 8px; }
+.grand-chiffre .chiffre-ligne { justify-content: center; width: 100%; }
+.info-source { display: inline-flex; }
+.info-bouton {
+  width: 30px; height: 30px; margin-top: 4px; border: 0; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; background: transparent; color: var(--accent); opacity: .7; cursor: pointer;
+  transition: opacity .2s, background .2s;
+}
+.info-bouton svg.lucide { width: 20px; height: 20px; }
+.info-bouton:hover, .info-source.ouvert .info-bouton, .info-bouton:focus-visible { opacity: 1; background: rgba(74, 42, 20, .08); }
+.info-bulle {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; max-width: 340px;
+  background: var(--accent); color: var(--beurre); border-radius: 14px; padding: 12px 14px;
+  font-size: .8rem; line-height: 1.4; text-align: left; font-weight: 500;
+  opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .18s, transform .18s, visibility .18s;
+}
+.grand-chiffre .info-bulle { margin: 0 auto; }
+.info-bulle a { display: inline-block; margin-top: 6px; color: var(--jaune); text-decoration: underline; text-underline-offset: 2px; }
+.info-source.ouvert .info-bulle { opacity: 1; visibility: visible; transform: none; }
+@media (hover: hover) {
+  .info-source:hover .info-bulle, .info-source:focus-within .info-bulle { opacity: 1; visibility: visible; transform: none; }
 }
