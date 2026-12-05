@@ -702,3 +702,16 @@ html { scroll-behavior: smooth; }
   [data-anim] { opacity: 1 !important; transform: none !important; clip-path: none !important; }
   .damier-photo img, .une-photo img, .pied-photo img, .heros-diapo img { transform: none !important; }
 }
+
+/* En chiffres : fond beige, barres en paliers qui se lèvent depuis le bas */
+#vue-chiffres { background: #f3e6cf; }
+#vue-chiffres .chiffre-latte { background: #e2cba9; }
+#vue-chiffres .chiffre-beurre { background: var(--beurre); }
+.chiffres { align-items: end; }
+#app [data-anim="barre"] { transition: clip-path 1.2s var(--wix), min-height .6s var(--wix); transition-delay: var(--delai, 0ms); }
+[data-anim="barre"]:not(.vu) { clip-path: inset(100% 0 0 0 round 26px); }
+[data-anim="barre"].vu { clip-path: inset(0 0 0 0 round 26px); }
+[data-anim="barre"] > * { transition: opacity .6s ease-out, transform .6s var(--wix); transition-delay: calc(var(--delai, 0ms) + .6s); }
+[data-anim="barre"]:not(.vu) > * { opacity: 0; transform: translateY(16px); }
+#app [data-anim="barre"].sans-transition, #app [data-anim="barre"].sans-transition > * { transition: none; }
+@media (prefers-reduced-motion: reduce) { [data-anim="barre"] > * { opacity: 1 !important; transform: none !important; } }

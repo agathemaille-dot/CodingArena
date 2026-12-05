@@ -658,7 +658,8 @@ const ANIMATIONS = [
   [".heros-texte, .heros-bouton, .heros-photo", "zoom"],
   [".vue-entete", "glisse"],
   [".damier-photo, .damier-texte, .une-photo", "rideau"],
-  [".grand-chiffre, .chiffre, .une-carte, .jour, .carte-cadre, #organisateur-contenu > *, #profil-contenu > *, .pied-bloc, .engager-action", "monte"],
+  [".chiffre", "barre"],
+  [".grand-chiffre, .une-carte, .jour, .carte-cadre, #organisateur-contenu > *, #profil-contenu > *, .pied-bloc, .engager-action", "monte"],
   [".pied-photo", "volets"],
 ];
 const dejaVus = new Set(); // pour ne pas rejouer l'animation quand une section est redessinée
@@ -819,19 +820,27 @@ function afficherEngager() {
 function afficherChiffres() {
   const visibles = evenementsVisibles();
   const assos = new Set(visibles.map((e) => e.asso)).size;
+  const gratuits = visibles.filter((e) => e.prix === 0).length;
+  const pluriel = (n, un, plusieurs) => (n > 1 ? plusieurs : un);
   const blocs = [
-    { n: visibles.length, texte: "événements à venir pour vous", classe: "chiffre-jaune" },
-    { n: assos, texte: assos > 1 ? "associations" : "association", classe: "chiffre-latte" },
-    { n: visibles.filter((e) => e.prix === 0).length, texte: "gratuits", classe: "chiffre-brun" },
-    { n: etat.favoris.length, texte: etat.favoris.length > 1 ? "favoris" : "favori", classe: "chiffre-beurre" },
+    { n: visibles.length, texte: pluriel(visibles.length, "événement à venir pour vous", "événements à venir pour vous"), classe: "chiffre-jaune" },
+    { n: assos, texte: pluriel(assos, "association", "associations"), classe: "chiffre-latte" },
+    { n: gratuits, texte: pluriel(gratuits, "gratuit", "gratuits"), classe: "chiffre-brun" },
+    { n: etat.favoris.length, texte: pluriel(etat.favoris.length, "favori", "favoris"), classe: "chiffre-beurre" },
   ];
+  // Barres en paliers : même valeur = même hauteur, chaque unité de plus monte d'un palier
+  // (palier de 50 px, réduit si les écarts sont grands pour ne pas dépasser 260 px de plus)
+  const valeurs = blocs.map((b) => b.n);
+  const mini = Math.min(...valeurs);
+  const palier = Math.min(50, 260 / Math.max(1, Math.max(...valeurs) - mini));
+  const hauteur = (n) => Math.round(180 + (n - mini) * palier);
   $("#vue-chiffres").innerHTML = `
     <header class="vue-entete">
       <p class="surtitre">En chiffres</p>
       <h1>Votre sélection</h1>
     </header>
     <div class="chiffres">${blocs.map((b, i) => `
-      <div class="chiffre ${b.classe}" style="--hauteur:${[230, 170, 290, 200][i]}px"><strong>${b.n}</strong><span>${b.texte}</span></div>`).join("")}
+      <div class="chiffre ${b.classe}" style="--hauteur:${hauteur(b.n)}px"><strong>${b.n}</strong><span>${b.texte}</span></div>`).join("")}
     </div>`;
 }
 
