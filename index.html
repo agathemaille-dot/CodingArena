@@ -20,10 +20,12 @@
       </div>
       <h1 id="appbar-titre">Près d'ici</h1>
     </div>
-    <label class="appbar-ville" title="Choisir une ville">
+    <button class="appbar-ville" id="zone-btn" type="button" title="Filtres : intérêts, lieu et distance">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
-      <select id="ville-select" aria-label="Ville"></select>
-    </label>
+      <span id="zone-texte">Toute la France</span>
+      <svg class="reglages" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9.2a3 3 0 0 1 5.6 0H20v2h-1.2a3 3 0 0 1-5.6 0H4V6Zm12 1a1 1 0 1 0 0 .01ZM4 16h1.2a3 3 0 0 1 5.6 0H20v2h-9.2a3 3 0 0 1-5.6 0H4v-2Zm4 1a1 1 0 1 0 0 .01Z"/></svg>
+      <span class="pastille-filtres" id="pastille-filtres" hidden></span>
+    </button>
   </header>
 
   <main>
@@ -172,6 +174,37 @@
       <span>Chat</span>
     </button>
   </nav>
+
+  <!-- ===== Feuille Filtres : intérêts, lieu, rayon en km ===== -->
+  <div class="feuille hidden" id="feuille-filtres" role="dialog" aria-modal="true" aria-labelledby="titre-filtres">
+    <div class="feuille-fond" data-fermer-filtres></div>
+    <section class="feuille-contenu">
+      <div class="poignee-feuille" aria-hidden="true"></div>
+      <header class="feuille-entete">
+        <button type="button" class="lien-btn" data-fermer-filtres>Annuler</button>
+        <h2 id="titre-filtres">Filtres</h2>
+        <button type="button" class="lien-btn" id="filtres-reset">Réinitialiser</button>
+      </header>
+
+      <h3>Ce qui m'intéresse</h3>
+      <div class="choix-puces" id="choix-interets"></div>
+
+      <h3>Autour de</h3>
+      <form class="zone-recherche" id="form-zone">
+        <input id="zone-input" type="search" placeholder="Ville, village ou adresse" autocomplete="off" />
+        <button type="submit" class="lien-btn">Chercher</button>
+      </form>
+      <div class="choix-puces" id="choix-zones"></div>
+
+      <h3>Distance maximale : <span id="rayon-valeur">30 km</span></h3>
+      <input type="range" id="rayon" min="2" max="100" step="1" value="30" aria-label="Distance maximale en km" />
+      <div class="rayon-bornes"><span>2 km</span><span>100 km</span></div>
+
+      <label class="case-tri"><input type="checkbox" id="tri-distance" checked /> Les plus proches d'abord</label>
+
+      <button type="button" class="bouton-principal" id="filtres-appliquer">Voir les résultats</button>
+    </section>
+  </div>
 
   <div class="toast" id="toast" role="status"></div>
 

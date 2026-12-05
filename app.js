@@ -11,6 +11,7 @@ const CLES = {
   messages: "pres-d-ici-messages",
   enregistres: "pres-d-ici-enregistres",
   descriptions: "pres-d-ici-descriptions",
+  filtres: "pres-d-ici-filtres",
 };
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 
@@ -60,8 +61,16 @@ let likes = lire(CLES.likes, {});
 let enregistres = lire(CLES.enregistres, {});
 let descriptions = lire(CLES.descriptions, {}); // descriptions écrites par les organisateurs eux-mêmes
 let messages = lire(CLES.messages, {});
-let villeChoisie = lire(CLES.ville, "france");
-if (villeChoisie !== "france" && !VILLES.some((v) => v.nom === villeChoisie)) villeChoisie = "france";
+// Filtres de l'utilisateur : zone (centre + rayon en km), centres d'intérêt, tri par distance
+const RAYON_DEFAUT = 30;
+let reglages = lire(CLES.filtres, null);
+if (!reglages) {
+  // Reprise de l'ancien choix de ville
+  const ancienne = lire(CLES.ville, "france");
+  const v = VILLES.find((x) => x.nom === ancienne);
+  reglages = { zone: v ? { nom: v.nom, lat: v.lat, lng: v.lng, rayon: RAYON_DEFAUT } : null, interets: [], triDistance: true };
+}
+let villeChoisie = reglages.zone ? reglages.zone.nom : "france"; // nom affiché de la zone
 
 // ---------- Villes ----------
 function distanceKm(lat1, lng1, lat2, lng2) {
@@ -79,7 +88,18 @@ function villeProche(lat, lng) {
   return meilleure;
 }
 function villeDe(l) { return l.ville || villeProche(l.lat, l.lng)?.nom || ""; }
-function dansVille(l) { return villeChoisie === "france" || villeDe(l) === villeChoisie; }
+// Distance (km) entre le centre de la zone choisie et un lieu
+function distanceLieu(l) {
+  const z = reglages.zone;
+  return z ? distanceKm(z.lat, z.lng, l.lat, l.lng) : null;
+}
+function texteDistance(km) {
+  if (km == null) return "";
+  if (km < 0.95) return `à ${Math.max(100, Math.round(km * 10) * 100)} m`;
+  return `à ${km < 10 ? km.toFixed(1).replace(".", ",") : Math.round(km)} km`;
+}
+function dansVille(l) { const d = distanceLieu(l); return d == null || d <= reglages.zone.rayon; }
+function correspondInterets(l) { return !reglages.interets.length || reglages.interets.includes(l.categorie); }
 function infoVille(nom) { return VILLES.find((v) => v.nom === nom); }
 
 // ---------- Utilitaires ----------
@@ -181,6 +201,7 @@ function correspondFil(l) {
 
 // Publications récentes d'abord, puis événements à venir par date, puis récurrents
 function trierFil(liste) {
+  if (reglages.zone && reglages.triDistance) return [...liste].sort((a, b) => distanceLieu(a) - distanceLieu(b));
   const rang = (l) => (l.publie ? 0 : l.frequence === "ponctuel" ? 1 : 2);
   return [...liste].sort((a, b) =>
     rang(a) - rang(b) ||
@@ -269,7 +290,7 @@ function htmlPost(l, i) {
         </div>
         <div class="post-auteur">
           <strong>${echapper(nomCourt)}</strong>
-          <span>${echapper(l.adresse || villeDe(l))}</span>
+          <span>${reglages.zone ? `<b class="distance">${texteDistance(distanceLieu(l))}</b> · ` : ""}${echapper(l.adresse || villeDe(l))}</span>
         </div>
         <button class="options" data-action="fiche" aria-label="Plus d'infos">${ICONES.points}</button>
       </header>
@@ -321,10 +342,10 @@ function toucherPhoto(post, lieu) {
 
 function afficherFil() {
   afficherStories();
-  const liste = trierFil(lieux.filter((l) => !estPasse(l) && dansVille(l) && correspondFil(l)));
+  const liste = trierFil(lieux.filter((l) => !estPasse(l) && dansVille(l) && correspondInterets(l) && correspondFil(l)));
   document.getElementById("feed").innerHTML = liste.length
     ? liste.map(htmlPost).join("")
-    : `<p class="vide">Rien pour ce filtre ${villeChoisie === "france" ? "" : `à ${echapper(villeChoisie)} `}pour l'instant.</p>`;
+    : `<p class="vide">Rien ne correspond${reglages.zone ? ` à moins de ${reglages.zone.rayon} km de ${echapper(reglages.zone.nom)}` : ""}.<br><button class="lien-btn" data-ouvrir-filtres>Modifier les filtres</button></p>`;
 }
 
 document.getElementById("stories").addEventListener("click", (e) => {
@@ -388,15 +409,14 @@ document.getElementById("feed").addEventListener("click", async (e) => {
 // Carte vectorielle façon Google Maps : MapLibre + style OpenFreeMap (gratuit, sans clé)
 const STYLE_CARTE = "https://tiles.openfreemap.org/styles/liberty";
 // Vue de départ : la ville choisie, sinon toute la France (MapLibre attend [longitude, latitude])
-function vueVille(nom) {
-  const v = infoVille(nom);
-  return v ? { center: [v.lng, v.lat], zoom: 10 } : { center: [2.4, 46.6], zoom: 5 };
+function vueZone(z = reglages.zone) {
+  return z ? { center: [z.lng, z.lat], zoom: Math.max(6, Math.min(13, 13.6 - Math.log2(z.rayon))) } : { center: [2.4, 46.6], zoom: 5 };
 }
 
 const carte = new maplibregl.Map({
   container: "map",
   style: STYLE_CARTE,
-  ...vueVille(villeChoisie),
+  ...vueZone(),
   attributionControl: { compact: true },
 });
 carte.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
@@ -461,6 +481,7 @@ function lieuxFiltres() {
   return lieux.filter((l) =>
     !estPasse(l) &&
     dansVille(l) &&
+    correspondInterets(l) &&
     (filtres.type === "tous" || l.type === filtres.type) &&
     (filtres.frequence === "tout" || l.frequence === filtres.frequence) &&
     (filtres.categorie === "tout" || l.categorie === filtres.categorie) &&
@@ -500,7 +521,7 @@ function afficherCarte() {
         <span class="pastille-type">${ICONES[l.type]}</span>
         <div class="li-texte">
           <h3>${echapper(l.nom)}</h3>
-          <div class="meta">${echapper(l.categorie)} · ${echapper(texteQuand(l))}</div>
+          <div class="meta">${reglages.zone ? `<b class="distance">${texteDistance(distanceLieu(l))}</b> · ` : ""}${echapper(l.categorie)} · ${echapper(texteQuand(l))}</div>
         </div>
         ${ICONES.chevron}
       </li>`).join("")
@@ -540,7 +561,7 @@ function ouvrirFiche(lieu) {
     <div class="infos">
       ${ligne("calendrier", `<strong>${echapper(texteQuand(lieu))}</strong>`)}
       ${lieu.horaires ? ligne("horloge", echapper(lieu.horaires)) : ""}
-      ${lieu.adresse ? ligne("lieu", echapper(lieu.adresse)) : ""}
+      ${lieu.adresse ? ligne("lieu", `${echapper(lieu.adresse)}${reglages.zone ? `<br><b class="distance">${texteDistance(distanceLieu(lieu))} de ${echapper(reglages.zone.nom)}</b>` : ""}`) : ""}
       ${lieu.organisateur ? ligne("groupe", echapper(lieu.organisateur)) : ""}
     </div>
     <div class="actions">
@@ -634,10 +655,7 @@ document.getElementById("search-form").addEventListener("submit", async (e) => {
   if (!ville) return;
   try {
     const pos = await geocoder(ville);
-    if (pos) {
-      choisirVille(villeProche(pos[0], pos[1])?.nom || "france", false);
-      carte.flyTo({ center: [pos[1], pos[0]], zoom: 11, duration: 1200 });
-    }
+    if (pos) appliquerReglages({ ...reglages, zone: { nom: ville, lat: pos[0], lng: pos[1], rayon: reglages.zone?.rayon || RAYON_DEFAUT } });
     else toast(`Ville introuvable : ${ville}`);
   } catch { toast("Recherche indisponible pour le moment"); }
 });
@@ -648,9 +666,12 @@ document.getElementById("locate-btn").addEventListener("click", () => {
   geoloc.trigger();
 });
 geoloc.on("error", () => toast("Impossible de vous localiser"));
+let suivrePosition = false; // la zone suit « ma position » seulement après un clic sur le bouton
+document.getElementById("locate-btn").addEventListener("click", () => { suivrePosition = true; });
 geoloc.on("geolocate", (e) => {
-  const v = villeProche(e.coords.latitude, e.coords.longitude);
-  if (v && v.nom !== villeChoisie) choisirVille(v.nom, false);
+  if (!suivrePosition) return;
+  suivrePosition = false;
+  appliquerReglages({ ...reglages, zone: { nom: "Ma position", lat: e.coords.latitude, lng: e.coords.longitude, rayon: reglages.zone?.rayon || RAYON_DEFAUT } }, false);
 });
 
 // ============================================================
@@ -659,7 +680,7 @@ geoloc.on("geolocate", (e) => {
 const miniCarte = new maplibregl.Map({
   container: "mini-carte",
   style: STYLE_CARTE,
-  ...vueVille(villeChoisie),
+  ...vueZone(),
   attributionControl: false,
 });
 miniCarte.addControl(new maplibregl.AttributionControl({ compact: true }));
@@ -699,7 +720,7 @@ document.getElementById("geocoder-btn").addEventListener("click", async () => {
   const adresse = document.querySelector("#form-publier [name=adresse]").value.trim();
   if (!adresse) return toast("Saisissez d'abord une adresse");
   try {
-    const ajout = villeChoisie !== "france" && !adresse.toLowerCase().includes(villeChoisie.toLowerCase()) ? `, ${villeChoisie}` : "";
+    const ajout = infoVille(villeChoisie) && !adresse.toLowerCase().includes(villeChoisie.toLowerCase()) ? `, ${villeChoisie}` : "";
     const pos = await geocoder(adresse + ajout);
     if (pos) placerPosition(pos, true);
     else toast("Adresse introuvable : touchez la carte pour placer le point");
@@ -925,7 +946,7 @@ function repondreAssistant(question) {
   const sansAccent = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const villeCitee = VILLES.find((v) => q.includes(sansAccent(v.nom)));
   const villeQ = villeCitee ? villeCitee.nom : villeChoisie;
-  let resultats = lieux.filter((l) => !estPasse(l) && (villeQ === "france" || villeDe(l) === villeQ));
+  let resultats = lieux.filter((l) => !estPasse(l) && (villeCitee ? villeDe(l) === villeCitee.nom : dansVille(l) && correspondInterets(l)));
   const criteres = [];
 
   if (/aujourd|ce soir|maintenant/.test(q)) { resultats = resultats.filter(estAujourdhui); criteres.push("aujourd'hui"); }
@@ -966,31 +987,176 @@ function repondreAssistant(question) {
 //  Démarrage
 // ============================================================
 // ============================================================
-//  VILLE : sélecteur dans la barre du haut
+//  FILTRES : intérêts, lieu et distance en km
 // ============================================================
-const selectVille = document.getElementById("ville-select");
-selectVille.innerHTML = '<option value="france">Toute la France</option>' +
-  [...VILLES].sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
-    .map((v) => `<option value="${echapper(v.nom)}">${echapper(v.nom)}</option>`).join("");
-
-function choisirVille(nom, deplacerCarte = true) {
-  villeChoisie = nom;
-  selectVille.value = nom;
-  ecrire(CLES.ville, nom);
-  if (selection && !dansVille(selection)) fermerFiche();
-  if (deplacerCarte) {
-    const v = infoVille(nom);
-    if (v) carte.flyTo({ center: [v.lng, v.lat], zoom: 10, duration: 1200 });
-    else carte.fitBounds(FRANCE, { padding: 20, duration: 1200 });
-    miniCarte.jumpTo(vueVille(nom));
+// Cercle de la zone sur la carte
+function cercle(lat, lng, km, n = 72) {
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * 2 * Math.PI;
+    pts.push([lng + (km / (111.32 * Math.cos(lat * Math.PI / 180))) * Math.cos(a), lat + (km / 110.57) * Math.sin(a)]);
   }
+  return { type: "Feature", geometry: { type: "Polygon", coordinates: [pts] } };
+}
+function majCercleZone() {
+  const src = carte.getSource && carte.getSource("zone");
+  if (!src) return;
+  const z = reglages.zone;
+  src.setData({ type: "FeatureCollection", features: z ? [cercle(z.lat, z.lng, z.rayon)] : [] });
+}
+carte.on("load", () => {
+  carte.addSource("zone", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  carte.addLayer({ id: "zone-fond", type: "fill", source: "zone", paint: { "fill-color": "#0f6e5a", "fill-opacity": 0.06 } });
+  carte.addLayer({ id: "zone-bord", type: "line", source: "zone", paint: { "line-color": "#0f6e5a", "line-width": 2, "line-dasharray": [2, 2], "line-opacity": 0.7 } });
+  majCercleZone();
+});
+
+function majBoutonZone() {
+  const z = reglages.zone;
+  document.getElementById("zone-texte").textContent = z ? `${z.nom} · ${z.rayon} km` : "Toute la France";
+  const n = reglages.interets.length;
+  const pastille = document.getElementById("pastille-filtres");
+  pastille.hidden = !n;
+  pastille.textContent = n;
+}
+
+// Applique de nouveaux réglages partout (fil, carte, chat)
+function appliquerReglages(nouveaux, deplacerCarte = true) {
+  reglages = nouveaux;
+  villeChoisie = reglages.zone ? reglages.zone.nom : "france";
+  ecrire(CLES.filtres, reglages);
+  if (selection && !(dansVille(selection) && correspondInterets(selection))) fermerFiche();
+  if (deplacerCarte) {
+    if (reglages.zone) carte.flyTo({ ...vueZone(), duration: 1200 });
+    else carte.fitBounds(FRANCE, { padding: 20, duration: 1200 });
+    miniCarte.jumpTo(vueZone());
+  }
+  majBoutonZone();
+  majCercleZone();
   remplirCategories();
   afficherFil();
   afficherCarte();
   afficherListeChat();
 }
-selectVille.addEventListener("change", (e) => choisirVille(e.target.value));
-selectVille.value = villeChoisie;
+// Compatibilité : choisir une ville = zone centrée sur la ville avec le rayon actuel
+function choisirVille(nom, deplacerCarte = true) {
+  const v = infoVille(nom);
+  appliquerReglages({ ...reglages, zone: v ? { nom: v.nom, lat: v.lat, lng: v.lng, rayon: reglages.zone?.rayon || RAYON_DEFAUT } : null }, deplacerCarte);
+}
+
+// ----- Feuille Filtres (brouillon appliqué au clic sur « Voir les résultats ») -----
+const feuille = document.getElementById("feuille-filtres");
+let brouillon = null;
+
+function compterBrouillon() {
+  const sauve = reglages;
+  reglages = brouillon; // calcul avec le brouillon
+  const n = lieux.filter((l) => !estPasse(l) && dansVille(l) && correspondInterets(l)).length;
+  reglages = sauve;
+  return n;
+}
+
+function dessinerFeuille() {
+  const cats = (type) => [...new Set(lieux.filter((l) => l.type === type).map((l) => l.categorie))].sort((a, b) => a.localeCompare(b, "fr"));
+  const puce = (cat, type) => `<button type="button" class="puce ${type === "caritatif" ? "solidaire" : "producteur"} ${brouillon.interets.includes(cat) ? "active" : ""}" data-interet="${echapper(cat)}">${echapper(cat)}</button>`;
+  document.getElementById("choix-interets").innerHTML =
+    `<button type="button" class="puce ${brouillon.interets.length ? "" : "active"}" data-interet="">Tout</button>` +
+    cats("caritatif").map((c) => puce(c, "caritatif")).join("") +
+    cats("producteur").map((c) => puce(c, "producteur")).join("");
+
+  const z = brouillon.zone;
+  const villesTriees = [...VILLES].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const zonePerso = z && !infoVille(z.nom);
+  document.getElementById("choix-zones").innerHTML =
+    `<button type="button" class="puce ${z ? "" : "active"}" data-zone="france">Toute la France</button>` +
+    `<button type="button" class="puce ${z?.nom === "Ma position" ? "active" : ""}" data-zone="position">📍 Ma position</button>` +
+    (zonePerso && z.nom !== "Ma position" ? `<button type="button" class="puce active" data-zone="perso">${echapper(z.nom)}</button>` : "") +
+    villesTriees.map((v) => `<button type="button" class="puce ${z?.nom === v.nom ? "active" : ""}" data-zone="${echapper(v.nom)}">${echapper(v.nom)}</button>`).join("");
+
+  const curseur = document.getElementById("rayon");
+  curseur.disabled = !z;
+  curseur.value = z ? z.rayon : RAYON_DEFAUT;
+  document.getElementById("rayon-valeur").textContent = z ? `${z.rayon} km` : "toute la France";
+  document.getElementById("tri-distance").checked = brouillon.triDistance;
+  document.getElementById("tri-distance").disabled = !z;
+  const n = compterBrouillon();
+  document.getElementById("filtres-appliquer").textContent = n ? `Voir ${n} résultat${n > 1 ? "s" : ""}` : "Aucun résultat : élargissez la distance";
+}
+
+function ouvrirFiltres() {
+  brouillon = JSON.parse(JSON.stringify(reglages));
+  dessinerFeuille();
+  feuille.classList.remove("hidden");
+}
+function fermerFiltres() { feuille.classList.add("hidden"); }
+
+document.getElementById("zone-btn").addEventListener("click", ouvrirFiltres);
+document.addEventListener("click", (e) => { if (e.target.closest("[data-ouvrir-filtres]")) ouvrirFiltres(); });
+feuille.querySelectorAll("[data-fermer-filtres]").forEach((el) => el.addEventListener("click", fermerFiltres));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !feuille.classList.contains("hidden")) fermerFiltres(); });
+
+document.getElementById("choix-interets").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-interet]");
+  if (!b) return;
+  const cat = b.dataset.interet;
+  if (!cat) brouillon.interets = [];
+  else if (brouillon.interets.includes(cat)) brouillon.interets = brouillon.interets.filter((c) => c !== cat);
+  else brouillon.interets.push(cat);
+  dessinerFeuille();
+});
+
+document.getElementById("choix-zones").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-zone]");
+  if (!b) return;
+  const rayon = brouillon.zone?.rayon || RAYON_DEFAUT;
+  const choix = b.dataset.zone;
+  if (choix === "perso") return;
+  if (choix === "france") { brouillon.zone = null; return dessinerFeuille(); }
+  if (choix === "position") {
+    if (!navigator.geolocation) return toast("Géolocalisation indisponible");
+    b.textContent = "📍 Localisation…";
+    navigator.geolocation.getCurrentPosition(
+      (p) => { brouillon.zone = { nom: "Ma position", lat: p.coords.latitude, lng: p.coords.longitude, rayon }; dessinerFeuille(); },
+      () => { toast("Impossible de vous localiser"); dessinerFeuille(); },
+      { enableHighAccuracy: true, timeout: 10000 });
+    return;
+  }
+  const v = infoVille(choix);
+  if (v) { brouillon.zone = { nom: v.nom, lat: v.lat, lng: v.lng, rayon }; dessinerFeuille(); }
+});
+
+document.getElementById("form-zone").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const texte = document.getElementById("zone-input").value.trim();
+  if (!texte) return;
+  try {
+    const pos = await geocoder(texte);
+    if (!pos) return toast(`Lieu introuvable : ${texte}`);
+    brouillon.zone = { nom: texte, lat: pos[0], lng: pos[1], rayon: brouillon.zone?.rayon || RAYON_DEFAUT };
+    document.getElementById("zone-input").value = "";
+    dessinerFeuille();
+  } catch { toast("Recherche indisponible pour le moment"); }
+});
+
+document.getElementById("rayon").addEventListener("input", (e) => {
+  if (!brouillon.zone) return;
+  brouillon.zone.rayon = +e.target.value;
+  document.getElementById("rayon-valeur").textContent = `${brouillon.zone.rayon} km`;
+  const n = compterBrouillon();
+  document.getElementById("filtres-appliquer").textContent = n ? `Voir ${n} résultat${n > 1 ? "s" : ""}` : "Aucun résultat : élargissez la distance";
+});
+document.getElementById("tri-distance").addEventListener("change", (e) => { brouillon.triDistance = e.target.checked; });
+document.getElementById("filtres-reset").addEventListener("click", () => {
+  brouillon = { zone: null, interets: [], triDistance: true };
+  dessinerFeuille();
+});
+document.getElementById("filtres-appliquer").addEventListener("click", () => {
+  appliquerReglages(brouillon);
+  fermerFiltres();
+  document.getElementById("vue-accueil").scrollTo({ top: 0, behavior: "smooth" });
+});
+
+majBoutonZone();
 
 remplirCategories();
 afficherFil();
