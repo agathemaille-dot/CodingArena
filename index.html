@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>LocalisAsso</title>
+  <meta name="description" content="Les événements associatifs de Lille et de la métropole, choisis selon vos envies." />
+  <link rel="icon" href="logo.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icone-apple.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <!-- Police -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Carte Leaflet (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Icônes Lucide (CDN) -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ======================================================
+       1. ONBOARDING : questionnaire (QCM) puis validation
+       ====================================================== -->
+  <section id="onboarding" class="onboarding" hidden>
+    <div class="onboarding-boite">
+      <div class="onboarding-haut">
+        <span class="logo-mot"><img src="logo.svg" alt="" width="32" height="32" /> <span data-app-name></span></span>
+        <span id="qcm-compteur" class="qcm-compteur"></span>
+      </div>
+      <div class="progression"><div id="qcm-barre" class="progression-barre"></div></div>
+      <div id="qcm-contenu" class="qcm-contenu"></div>
+      <div class="qcm-actions">
+        <button id="qcm-precedent" class="bouton bouton-secondaire" type="button"><i data-lucide="arrow-left"></i> Précédent</button>
+        <button id="qcm-suivant" class="bouton bouton-principal" type="button">Suivant <i data-lucide="arrow-right"></i></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       2. APPLICATION : menu (tiroir sur ordinateur, barre en bas sur mobile)
+       ====================================================== -->
+  <div id="app" class="app" hidden>
+
+    <!-- Menu latéral (ordinateur) -->
+    <aside id="tiroir" class="tiroir">
+      <div class="tiroir-haut">
+        <span class="logo-mot"><img src="logo.svg" alt="" width="34" height="34" /> <span class="tiroir-texte" data-app-name></span></span>
+        <button id="tiroir-bouton" class="tiroir-bouton" type="button" aria-label="Replier le menu"><i data-lucide="panel-left-close"></i></button>
+      </div>
+      <nav class="tiroir-nav" aria-label="Menu principal">
+        <button class="nav-lien" data-onglet="calendrier" type="button"><i data-lucide="calendar-days"></i><span class="tiroir-texte">Calendrier</span></button>
+        <button class="nav-lien" data-onglet="carte" type="button"><i data-lucide="map"></i><span class="tiroir-texte">Carte</span></button>
+        <button class="nav-lien" data-onglet="profil" type="button"><i data-lucide="user-round"></i><span class="tiroir-texte">Profil</span></button>
+      </nav>
+      <p class="tiroir-pied tiroir-texte">Lille & métropole</p>
+    </aside>
+
+    <main class="contenu">
+      <!-- Onglet 1 : Calendrier -->
+      <section id="vue-calendrier" class="vue" hidden>
+        <header class="vue-entete">
+          <h1>Calendrier</h1>
+          <p id="calendrier-resume" class="sous-titre"></p>
+        </header>
+        <div id="jours" class="jours" aria-label="Aller à une date"></div>
+        <div id="calendrier-liste" class="calendrier-liste"></div>
+      </section>
+
+      <!-- Onglet 2 : Carte -->
+      <section id="vue-carte" class="vue" hidden>
+        <header class="vue-entete">
+          <h1>Carte</h1>
+          <p id="carte-resume" class="sous-titre"></p>
+        </header>
+        <div id="carte-cadre" class="carte-cadre">
+          <div id="carte" class="carte" role="region" aria-label="Carte des événements"></div>
+          <div id="carte-filtres" class="carte-filtres" aria-label="Filtrer par thème"></div>
+          <div id="carte-apercu" class="carte-apercu" hidden></div>
+        </div>
+      </section>
+
+      <!-- Onglet 3 : Profil & paramètres -->
+      <section id="vue-profil" class="vue" hidden>
+        <header class="vue-entete">
+          <h1>Profil</h1>
+        </header>
+        <div id="profil-contenu"></div>
+      </section>
+
+      <!-- Espace organisateur (depuis le profil) -->
+      <section id="vue-organisateur" class="vue" hidden>
+        <header class="vue-entete">
+          <button id="retour-profil" class="lien-retour" type="button"><i data-lucide="arrow-left"></i> Retour au profil</button>
+          <h1>Espace association</h1>
+          <p class="sous-titre">Publiez vos événements sur <span data-app-name></span>.</p>
+        </header>
+        <div id="organisateur-contenu"></div>
+      </section>
+    </main>
+
+    <!-- Barre du bas (mobile) : exactement 3 onglets -->
+    <nav class="barre-bas" aria-label="Onglets">
+      <button class="nav-lien" data-onglet="calendrier" type="button"><i data-lucide="calendar-days"></i><span>Calendrier</span></button>
+      <button class="nav-lien" data-onglet="carte" type="button"><i data-lucide="map"></i><span>Carte</span></button>
+      <button class="nav-lien" data-onglet="profil" type="button"><i data-lucide="user-round"></i><span>Profil</span></button>
+    </nav>
+  </div>
+
+  <!-- Fiche d'un événement -->
+  <div id="modale" class="modale" hidden>
+    <div class="modale-fond" data-fermer></div>
+    <div class="modale-boite" role="dialog" aria-modal="true" aria-labelledby="modale-titre" tabindex="-1">
+      <button class="modale-fermer" type="button" data-fermer aria-label="Fermer"><i data-lucide="x"></i></button>
+      <div id="modale-contenu"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Ordre important : les données, puis la logique -->
+  <!-- Base de données partagée des événements (Supabase) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
