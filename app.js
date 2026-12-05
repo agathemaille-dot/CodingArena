@@ -1270,7 +1270,7 @@ function afficherProfil() {
             <span class="evenement-asso">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })} · ${echapper(ev.asso)}${ev.date < aujourdhuiISO() ? " · passé" : ""}</span>
           </button>
           <button type="button" class="retirer" data-retirer="${ev.id}" aria-label="Retirer des favoris"><i data-lucide="heart" fill="currentColor"></i></button>
-        </div>`).join("") : ""}
+        </div>`).join("") : `<p class="sous-titre">Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>`}
     </section>
 
     <section class="carte-blanche">
