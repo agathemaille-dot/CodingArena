@@ -3,6 +3,7 @@
 
 function OngletProfil({ prenom, setPrenom, criteres, resultats, favoris, contactees, onFavori, onRejoindre, onRefaire, onEffacer }) {
   const [brouillon, setBrouillon] = useState(prenom);
+  const [confirmer, setConfirmer] = useState(false); // confirmation intégrée (les fenêtres confirm() sont bloquées dans certains cadres)
   useEffect(() => setBrouillon(prenom), [prenom]);
   const enregistrer = () => setPrenom(brouillon.trim().slice(0, 30));
 
@@ -69,9 +70,17 @@ function OngletProfil({ prenom, setPrenom, criteres, resultats, favoris, contact
           </ul>`}
 
       <div className="mt-10 text-center">
-        <button onClick=${onEffacer} className="text-sm font-semibold text-anthracite/45 hover:text-corail inline-flex items-center gap-1.5">
-          <${Icone} nom="Trash2" className="w-4 h-4" /> Effacer mes données sur cet appareil
-        </button>
+        ${confirmer
+          ? html`<div className="inline-flex flex-col items-center gap-3 bg-white rounded-3xl shadow-douce p-5" role="alertdialog" aria-label="Confirmer l'effacement">
+              <p className="font-semibold text-anthracite">Effacer votre prénom, vos réponses, vos associations et la conversation sur cet appareil ?</p>
+              <div className="flex gap-2">
+                <button onClick=${() => setConfirmer(false)} className="bouton-secondaire">Annuler</button>
+                <button onClick=${onEffacer} className="bouton-principal"><${Icone} nom="Trash2" className="w-4 h-4" /> Oui, effacer</button>
+              </div>
+            </div>`
+          : html`<button onClick=${() => setConfirmer(true)} className="text-sm font-semibold text-anthracite/45 hover:text-corail inline-flex items-center gap-1.5">
+              <${Icone} nom="Trash2" className="w-4 h-4" /> Effacer mes données sur cet appareil
+            </button>`}
       </div>
     </section>`;
 }

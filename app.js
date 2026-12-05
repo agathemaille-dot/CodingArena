@@ -9,7 +9,7 @@ function lire(cle, defaut) {
 }
 function usePersistant(cle, defaut) {
   const [valeur, setValeur] = useState(() => lire(cle, defaut));
-  useEffect(() => { localStorage.setItem(cle, JSON.stringify(valeur)); }, [cle, valeur]);
+  useEffect(() => { try { localStorage.setItem(cle, JSON.stringify(valeur)); } catch { /* stockage refusé : l'appli marche quand même */ } }, [cle, valeur]);
   return [valeur, setValeur];
 }
 const CLES = ["itak-criteres", "itak-termine", "itak-prenom", "itak-favoris", "itak-contactees", "itak-chat"];
@@ -77,10 +77,9 @@ function App() {
   };
   const marquerContactee = (id) => { if (!contactees[id]) setContactees({ ...contactees, [id]: Date.now() }); };
   function effacer() {
-    if (!window.confirm("Effacer votre prénom, vos réponses, vos associations et la conversation sur cet appareil ?")) return;
     setCriteres(CRITERES_VIDES); setTermine(false); setPrenom(""); setFavoris({}); setContactees({}); setMessages([]);
     setResultats([]); setEcran("accueil");
-    setTimeout(() => CLES.forEach((c) => localStorage.removeItem(c)), 0);
+    setTimeout(() => { try { CLES.forEach((c) => localStorage.removeItem(c)); } catch {} }, 0);
   }
 
   const propsOnglet = { resultats, criteres, onRejoindre: setContact, favoris, onFavori: basculerFavori };

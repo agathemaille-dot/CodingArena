@@ -20,13 +20,23 @@ function BadgeCause({ asso, petit }) {
     style=${{ background: c.couleur + "1f", color: c.couleur }}>${c.label}</span>`;
 }
 
+// Logo dessiné en SVG dans la page (pas de fichier image à charger)
+function Logo({ className = "w-9 h-9" }) {
+  return html`<svg viewBox="0 0 64 64" className=${className} aria-hidden="true">
+    <rect width="64" height="64" rx="18" fill="#E07A5F" />
+    <path d="M32 50s-15-8.6-18.3-17.8C11.4 25.6 15.6 18 22.6 18c4.1 0 7.3 2.3 9.4 5.6 2.1-3.3 5.3-5.6 9.4-5.6 7 0 11.2 7.6 8.9 14.2C47 41.4 32 50 32 50Z" fill="#FAF8F5" />
+    <path d="M32 44c0-7 4-12.5 11-14-.6 7.2-4.6 12.4-11 14Z" fill="#81B29A" />
+    <path d="M32 44c0-5-2.4-9-7-10.5.3 5 2.8 8.8 7 10.5Z" fill="#81B29A" opacity=".75" />
+  </svg>`;
+}
+
 // ---------- En-tête ----------
 function EnTete({ onAccueil, prenom, onProfil }) {
   return html`
     <header className="sticky top-0 z-30 bg-creme/85 backdrop-blur border-b border-anthracite/5">
       <div className="max-w-5xl mx-auto px-5 h-16 flex items-center">
         <button onClick=${onAccueil} className="flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-corail" aria-label="ITAK, retour à l'accueil">
-          <img src="logo.svg" alt="" className="w-9 h-9" />
+          <${Logo} />
           <span className="font-extrabold text-xl tracking-wide text-anthracite">ITAK</span>
         </button>
         <span className="ml-auto text-sm text-anthracite/60 hidden sm:flex items-center gap-1.5">
