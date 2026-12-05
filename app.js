@@ -454,14 +454,14 @@ let pageActive = "accueil";
 // Barre d'icônes en bas de l'écran sur téléphone (façon appli) : mêmes pages que les onglets du haut
 const ONGLETS_APPLI = [
   { id: "accueil", label: "Accueil", icone: "house" },
-  { id: "calendrier", label: "Calendrier", icone: "calendar-days" },
+  { id: "calendrier", label: "Pour vous", icone: "calendar-days" },
   { id: "carte", label: "Carte", icone: "map" },
   { id: "profil", label: "Profil", icone: "user-round" },
   { id: "organisateur", label: "Asso", icone: "megaphone" },
 ];
 const SECTIONS = [
   { id: "accueil", label: "Accueil" },
-  { id: "calendrier", label: "Calendrier" },
+  { id: "calendrier", label: "Pour vous" },
   { id: "carte", label: "Carte" },
   { id: "profil", label: "Profil" },
 ];
