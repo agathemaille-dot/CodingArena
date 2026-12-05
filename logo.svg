@@ -1,11 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1c8f76"/>
-      <stop offset="1" stop-color="#0b5646"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="url(#fond)"/>
-  <path fill="#ffffff" d="M256 430C200 360 126 300 126 226A130 130 0 0 1 386 226C386 300 312 360 256 430Z"/>
-  <path fill="#0f6e5a" d="M256 268C200 230 196 196 214 182C232 168 250 176 256 192C262 176 280 168 298 182C316 196 312 230 256 268Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="18" fill="#E07A5F"/>
+  <path d="M32 50s-15-8.6-18.3-17.8C11.4 25.6 15.6 18 22.6 18c4.1 0 7.3 2.3 9.4 5.6 2.1-3.3 5.3-5.6 9.4-5.6 7 0 11.2 7.6 8.9 14.2C47 41.4 32 50 32 50Z" fill="#FAF8F5"/>
+  <path d="M32 44c0-7 4-12.5 11-14-0.6 7.2-4.6 12.4-11 14Z" fill="#81B29A"/>
+  <path d="M32 44c0-5-2.4-9-7-10.5 0.3 5 2.8 8.8 7 10.5Z" fill="#81B29A" opacity=".75"/>
 </svg>

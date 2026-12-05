@@ -2,25 +2,36 @@
 
 Hackathon Vibe Coding Arena
 
-## Le projet — « Près d'ici »
+## Le projet — « ITAK »
 
-**Arène 2 · Tech for Good.** Une carte qui rassemble, dans chaque ville de France,
-les **événements solidaires** (collectes, maraudes, braderies, bénévolat…) et les
-**producteurs locaux** qui vendent directement à la ferme, ponctuels ou récurrents.
+**Arène 2 · Tech for Good.** ITAK met en relation les citoyens avec les **associations
+caritatives de Lille et de la métropole lilloise (MEL)** : on répond à 4 questions
+et l'appli propose les 5 à 6 associations qui vous ressemblent, avec leurs coordonnées.
 
-**Problème :** ces informations sont éparpillées (Facebook, affiches, sites de mairie) :
-ceux qui veulent aider ou consommer local ne les trouvent pas.
+**Problème :** beaucoup de gens veulent donner de leur temps mais ne savent pas
+quelle association choisir, ni qui contacter.
+
+### Le parcours
+
+1. **Accueil** : « Trouvez l'association lilloise qui vous ressemble en 1 minute ».
+2. **Questionnaire** (une question à la fois) : causes → disponibilités → zone et distance → envies et compétences.
+3. **Résultats** : 5 à 6 cartes (nom, cause, ville, distance) avec un bouton **Rejoindre / S'affilier**.
+4. **Contact** : email, téléphone, adresse, site et lien d'inscription, bouton « Copier l'email ».
 
 ### Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Les 4 onglets : Accueil (fil), Carte, Publier, Chat |
-| `style.css` | Le design (sobre façon Apple, palette de GestionFrigo) |
-| `app.js` | La logique : fil de posts, carte MapLibre, publication avec photo, chat et assistant |
-| `data.js` | Les vrais vrais événements solidaires et fermes en vente directe : Lille + 16 grandes villes (agendas des villes, Oazis, JeVeuxAider, Que Choisir) |
+| `index.html` | Charge React 18, Tailwind CSS, les icônes Lucide (CDN) et la palette ITAK |
+| `app.js` | Les écrans en React (syntaxe `htm`, proche du JSX, sans compilation) |
+| `mockAssociations.js` | 10 vraies associations de la MEL (coordonnées relevées sur leurs sites officiels, lien dans `source`) + la fonction de filtrage `rechercherAssociations()` |
+| `logo.svg` | Le logo |
 
-Aucune installation : pas de Node.js, pas de build. La carte vient d'OpenStreetMap (gratuit, sans clé).
+Pour brancher une vraie API plus tard, il suffit de modifier `rechercherAssociations()` dans
+`mockAssociations.js` (exemple de `fetch` en commentaire).
+
+Aucune installation : pas de Node.js, pas de build. L'appli s'ouvre même en double-cliquant sur `index.html`
+(connexion Internet nécessaire pour les bibliothèques).
 
 ## L'équipe
 
