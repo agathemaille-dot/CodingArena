@@ -239,6 +239,14 @@ const PAGES = {
   organisateur: ["vue-organisateur"],
 };
 let pageActive = "accueil";
+// Barre d'icônes en bas de l'écran sur téléphone (façon appli) : mêmes pages que les onglets du haut
+const ONGLETS_APPLI = [
+  { id: "accueil", label: "Accueil", icone: "house" },
+  { id: "calendrier", label: "Calendrier", icone: "calendar-days" },
+  { id: "carte", label: "Carte", icone: "map" },
+  { id: "profil", label: "Profil", icone: "user-round" },
+  { id: "organisateur", label: "Asso", icone: "megaphone" },
+];
 const SECTIONS = [
   { id: "accueil", label: "Accueil" },
   { id: "calendrier", label: "Calendrier" },
@@ -264,6 +272,19 @@ function construireSite() {
       <button type="button" class="entete-burger" id="entete-burger" aria-expanded="false" aria-controls="entete-nav" aria-label="Ouvrir le menu"><i data-lucide="menu"></i></button>
     </div>`;
   app.insertBefore(entete, app.firstChild);
+
+  const barreAppli = document.createElement("nav");
+  barreAppli.className = "barre-appli";
+  barreAppli.setAttribute("aria-label", "Pages");
+  barreAppli.innerHTML = ONGLETS_APPLI.map((o) =>
+    `<a href="#${o.id}" class="barre-appli-lien" data-aller="${o.id}"><i data-lucide="${o.icone}"></i><span>${o.label}</span></a>`).join("");
+  app.appendChild(barreAppli);
+  barreAppli.addEventListener("click", (e) => {
+    const lien = e.target.closest("a[data-aller]");
+    if (!lien) return;
+    e.preventDefault();
+    allerA(lien.dataset.aller);
+  });
 
   const heros = document.createElement("section");
   heros.id = "haut";
@@ -341,7 +362,7 @@ function allerA(page) {
   pageActive = page;
   const visibles = new Set(PAGES[page]);
   Object.values(PAGES).flat().forEach((id) => (document.getElementById(id).hidden = !visibles.has(id)));
-  document.querySelectorAll(".entete [data-aller]").forEach((a) => {
+  document.querySelectorAll(".entete [data-aller], .barre-appli [data-aller]").forEach((a) => {
     const actif = a.dataset.aller === page;
     a.classList.toggle("actif", actif);
     if (actif) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");

@@ -782,3 +782,63 @@ main.contenu > [hidden] { display: none !important; }
   .chiffre { min-height: calc(var(--hauteur) * .85); padding: 16px; }
   .chiffre span { font-size: .88rem; line-height: 1.25; }
 }
+
+/* =========================================================
+   TÉLÉPHONE FAÇON APPLI (moins de 760 px)
+   Barre d'icônes en bas, en-tête réduit au logo, pas de pied de page,
+   accueil plus court avec des cartes à faire glisser.
+   ========================================================= */
+:root { --barre-appli: 64px; }
+.barre-appli { display: none; }
+@media (max-width: 760px) {
+  /* Navigation : barre d'icônes fixe en bas */
+  .barre-appli {
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000;
+    height: calc(var(--barre-appli) + env(safe-area-inset-bottom)); padding: 0 6px env(safe-area-inset-bottom);
+    background: rgba(250, 244, 233, .92); backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px);
+    border-top: 1px solid var(--separateur);
+  }
+  .barre-appli-lien {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    color: var(--texte-leger); font-size: .68rem; font-weight: 600; -webkit-tap-highlight-color: transparent;
+  }
+  .barre-appli-lien:hover { text-decoration: none; }
+  .barre-appli-lien svg.lucide { width: 24px; height: 24px; padding: 3px 14px; box-sizing: content-box; border-radius: 999px; transition: background .2s; }
+  .barre-appli-lien.actif { color: var(--accent); }
+  .barre-appli-lien.actif svg.lucide { background: var(--jaune); }
+
+  /* En-tête : juste le logo, plus de menu burger */
+  :root { --entete: 58px; }
+  .entete-burger, .entete-nav { display: none !important; }
+
+  /* Pas de grand pied de page façon site web */
+  #pied { display: none; }
+  .contenu { padding-bottom: calc(var(--barre-appli) + 20px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(var(--barre-appli) + 16px + env(safe-area-inset-bottom)); }
+  .carte { height: calc(100vh - var(--entete) - var(--barre-appli) - 150px); min-height: 360px; }
+
+  /* Accueil plus court : carte de bienvenue compacte */
+  .heros-site { min-height: 0; gap: 10px; }
+  .heros-site .heros-texte { padding: 22px 20px 24px; gap: 10px; }
+  .heros-site h1 { font-size: 2.9rem; margin-top: 4px; }
+  .heros-site .heros-texte p { font-size: .98rem; }
+  .heros-site .heros-photo { min-height: 0; height: 230px; }
+
+  /* Pourquoi s'engager : cartes photo + chiffre à faire glisser */
+  .engager-entete h1 { font-size: 2.1rem; }
+  .damier {
+    grid-auto-flow: column; grid-auto-columns: 86%; gap: 10px;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    margin: 0 -16px; padding: 0 16px 4px;
+  }
+  .damier::-webkit-scrollbar { display: none; }
+  .damier-ligne { scroll-snap-align: center; grid-template-rows: 170px 1fr; gap: 0; border-radius: 26px; overflow: hidden; }
+  .damier-photo { min-height: 0; border-radius: 0; }
+  .damier-texte { border-radius: 0; }
+}
+@media (max-width: 760px) {
+  /* Les cartes à faire glisser commencent toujours par la première, alignée à gauche */
+  .damier, .grands-chiffres { scroll-padding: 0 16px; }
+  .damier-ligne, .grand-chiffre { scroll-snap-align: start; }
+}
