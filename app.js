@@ -9,6 +9,7 @@ const CLES = {
   lieux: "pres-d-ici-lieux-ajoutes",
   likes: "pres-d-ici-likes",
   messages: "pres-d-ici-messages",
+  enregistres: "pres-d-ici-enregistres",
 };
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 
@@ -32,6 +33,15 @@ const ICONES = {
   soleil: '<svg viewBox="0 0 24 24"><path d="M11 1h2v3h-2V1Zm0 19h2v3h-2v-3ZM1 11h3v2H1v-2Zm19 0h3v2h-3v-2ZM4.2 2.8l2.1 2.1-1.4 1.4-2.1-2.1 1.4-1.4Zm13.5 13.5 2.1 2.1-1.4 1.4-2.1-2.1 1.4-1.4ZM2.8 19.8l2.1-2.1 1.4 1.4-2.1 2.1-1.4-1.4ZM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1-1.4-1.4ZM12 6a6 6 0 1 1 0 12 6 6 0 0 1 0-12Z"/></svg>',
   mains: '<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-7 9h4l3 3 3-3h4a2 2 0 0 1 2 2v1l-7 6H10l-7-6v-1a2 2 0 0 1 2-2Z"/></svg>',
   assistant: '<svg viewBox="0 0 24 24"><path d="M12 2 13.8 8.2 20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Zm7 12 .9 3.1L23 18l-3.1.9L19 22l-.9-3.1L15 18l3.1-.9L19 14Z"/></svg>',
+  // Icônes au trait pour les posts
+  coeurTrait: '<svg class="trait" viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.2-9.4C1.6 7.4 3.8 4.2 7.2 4.2c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.4 0 5.6 3.2 4.4 6.7-1.6 4.8-9.2 9.4-9.2 9.4Z"/></svg>',
+  coeurPlein: '<svg viewBox="0 0 24 24"><path d="M12 20.3s-7.6-4.6-9.2-9.4C1.6 7.4 3.8 4.2 7.2 4.2c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.4 0 5.6 3.2 4.4 6.7-1.6 4.8-9.2 9.4-9.2 9.4Z"/></svg>',
+  bulleTrait: '<svg class="trait" viewBox="0 0 24 24"><path d="M20.5 11.6a8.4 8.4 0 0 1-12.4 7.4L3.5 20.5l1.5-4.4A8.4 8.4 0 1 1 20.5 11.6Z"/></svg>',
+  envoyer: '<svg class="trait" viewBox="0 0 24 24"><path d="M21.5 3 10.2 13.8M21.5 3l-6.8 18-4.5-7.2L3 9.6 21.5 3Z"/></svg>',
+  signet: '<svg class="trait" viewBox="0 0 24 24"><path d="M18.5 21 12 15.3 5.5 21V3.5h13V21Z"/></svg>',
+  signetPlein: '<svg viewBox="0 0 24 24"><path d="M18.5 21 12 15.3 5.5 21V3.5h13V21Z"/></svg>',
+  lieuTrait: '<svg class="trait" viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11.3a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21Z"/><circle cx="12" cy="9.7" r="2.3"/></svg>',
+  points: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
 };
 
 // ---------- Stockage local ----------
@@ -46,6 +56,7 @@ function ecrire(cle, valeur) {
 
 let lieux = [...LIEUX_DEMO, ...lire(CLES.lieux, [])];
 let likes = lire(CLES.likes, {});
+let enregistres = lire(CLES.enregistres, {});
 let messages = lire(CLES.messages, {});
 let villeChoisie = lire(CLES.ville, "france");
 if (villeChoisie !== "france" && !VILLES.some((v) => v.nom === villeChoisie)) villeChoisie = "france";
@@ -151,6 +162,7 @@ const STORIES = [
   { id: "caritatif", label: "Solidaire", icone: "caritatif" },
   { id: "producteur", label: "Fermes", icone: "producteur" },
   { id: "benevolat", label: "Bénévolat", icone: "mains" },
+  { id: "enregistres", label: "Enregistrés", icone: "signet" },
 ];
 let filtreFil = "tout";
 
@@ -160,6 +172,7 @@ function correspondFil(l) {
     case "weekend": return estCeWeekend(l);
     case "caritatif": case "producteur": return l.type === filtreFil;
     case "benevolat": return /b[ée]n[ée]vol/i.test(`${l.categorie} ${l.nom}`);
+    case "enregistres": return !!enregistres[l.id];
     default: return true;
   }
 }
@@ -222,34 +235,67 @@ function couverturePost(l) {
 
 function htmlPost(l, i) {
   const auteur = l.auteur || l.organisateur || l.nom;
+  const nomCourt = auteur.split(" · ")[0];
   const aime = !!likes[l.id];
+  const garde = !!enregistres[l.id];
   const nbMessages = (messages[`lieu-${l.id}`] || []).length;
+  const aujourdhui = estAujourdhui(l);
+  const longue = (l.description || "").length > 80;
   return `
     <article class="post" data-id="${l.id}" style="animation-delay:${Math.min(i, 6) * 50}ms">
       <header class="post-entete">
-        <div class="avatar ${l.type}">${contenuAvatar(l, auteur)}</div>
+        <div class="anneau-avatar ${aujourdhui ? "actif" : ""}" title="${aujourdhui ? "Aujourd'hui" : ""}">
+          <div class="avatar ${l.type}">${contenuAvatar(l, auteur)}</div>
+        </div>
         <div class="post-auteur">
-          <strong>${echapper(auteur)}</strong>
+          <strong>${echapper(nomCourt)}</strong>
           <span>${echapper(l.adresse || villeDe(l))}</span>
         </div>
-        ${estAujourdhui(l) ? '<span class="badge-jour">AUJOURD\'HUI</span>' : ""}
+        <button class="options" data-action="fiche" aria-label="Plus d'infos">${ICONES.points}</button>
       </header>
-      <div class="post-visuel" data-action="carte">${visuelPost(l)}</div>
+      <div class="post-visuel" data-action="toucher">${visuelPost(l)}<span class="coeur-pop">${ICONES.coeurPlein}</span></div>
       <div class="post-actions">
-        <button class="action ${aime ? "aime" : ""}" data-action="like" aria-label="J'aime">${aime ? ICONES.caritatif : ICONES.coeur}</button>
-        <button class="action" data-action="chat" aria-label="Discuter">${ICONES.bulle}${nbMessages ? nbMessages : ""}</button>
-        <button class="action" data-action="partager" aria-label="Partager">${ICONES.partager}</button>
-        <button class="action droite" data-action="carte" aria-label="Voir sur la carte">${ICONES.carte}</button>
+        <button class="action ${aime ? "aime" : ""}" data-action="like" aria-label="J'aime">${aime ? ICONES.coeurPlein : ICONES.coeurTrait}</button>
+        <button class="action" data-action="chat" aria-label="Discuter">${ICONES.bulleTrait}</button>
+        <button class="action" data-action="partager" aria-label="Partager">${ICONES.envoyer}</button>
+        <button class="action droite" data-action="carte" aria-label="Voir sur la carte">${ICONES.lieuTrait}</button>
+        <button class="action ${garde ? "enregistre" : ""}" data-action="enregistrer" aria-label="Enregistrer">${garde ? ICONES.signetPlein : ICONES.signet}</button>
       </div>
       <div class="post-texte">
-        <span class="titre">${echapper(l.nom)}</span>
-        ${l.description ? ` — ${echapper(l.description)}` : ""}
-        <div class="infos-ligne">
-          <span>${ICONES.calendrier}${echapper(texteQuand(l))}</span>
-          ${l.horaires ? `<span>${ICONES.horloge}${echapper(l.horaires)}</span>` : ""}
-        </div>
+        ${aime ? '<p class="jaime">Vous aimez ça</p>' : ""}
+        <p class="legende"><strong>${echapper(l.nom)}</strong>${echapper(l.description || "")}</p>
+        ${longue ? '<button class="lien-gris" data-action="plus">plus</button>' : ""}
+        <button class="lien-gris" data-action="chat">${nbMessages ? `Voir ${nbMessages > 1 ? `les ${nbMessages} messages` : "le message"}` : "Ajouter un message…"}</button>
+        <p class="horodatage">${aujourdhui ? '<span class="aujourdhui">Aujourd\'hui</span> · ' : ""}${echapper(texteQuand(l))}${l.horaires ? ` · ${echapper(l.horaires)}` : ""}</p>
       </div>
     </article>`;
+}
+
+// J'aime : met à jour le bouton et la ligne « Vous aimez ça » sans redessiner tout le fil
+function majJaime(post, lieu) {
+  const aime = !!likes[lieu.id];
+  const bouton = post.querySelector('[data-action="like"]');
+  bouton.classList.toggle("aime", aime);
+  bouton.innerHTML = aime ? ICONES.coeurPlein : ICONES.coeurTrait;
+  const ligne = post.querySelector(".jaime");
+  if (aime && !ligne) post.querySelector(".post-texte").insertAdjacentHTML("afterbegin", '<p class="jaime">Vous aimez ça</p>');
+  if (!aime && ligne) ligne.remove();
+}
+
+// Double-tap sur la photo = J'aime, avec le grand cœur
+let dernierToucher = { id: null, t: 0 };
+function toucherPhoto(post, lieu) {
+  const maintenant = Date.now();
+  if (dernierToucher.id === lieu.id && maintenant - dernierToucher.t < 350) {
+    dernierToucher = { id: null, t: 0 };
+    if (!likes[lieu.id]) { likes[lieu.id] = true; ecrire(CLES.likes, likes); majJaime(post, lieu); }
+    const coeur = post.querySelector(".coeur-pop");
+    coeur.classList.remove("anime");
+    void coeur.offsetWidth; // relance l'animation
+    coeur.classList.add("anime");
+  } else {
+    dernierToucher = { id: lieu.id, t: maintenant };
+  }
 }
 
 function afficherFil() {
@@ -275,17 +321,32 @@ document.getElementById("feed").addEventListener("click", async (e) => {
   if (!lieu) return;
 
   switch (bouton.dataset.action) {
+    case "toucher":
+      toucherPhoto(post, lieu);
+      break;
     case "like":
       if (likes[lieu.id]) delete likes[lieu.id]; else likes[lieu.id] = true;
       ecrire(CLES.likes, likes);
-      bouton.classList.toggle("aime", !!likes[lieu.id]);
-      bouton.innerHTML = likes[lieu.id] ? ICONES.caritatif : ICONES.coeur;
+      majJaime(post, lieu);
+      break;
+    case "enregistrer":
+      if (enregistres[lieu.id]) delete enregistres[lieu.id]; else enregistres[lieu.id] = true;
+      ecrire(CLES.enregistres, enregistres);
+      bouton.classList.toggle("enregistre", !!enregistres[lieu.id]);
+      bouton.innerHTML = enregistres[lieu.id] ? ICONES.signetPlein : ICONES.signet;
+      toast(enregistres[lieu.id] ? "Enregistré ✓ (story « Enregistrés »)" : "Retiré des enregistrements");
+      if (filtreFil === "enregistres" && !enregistres[lieu.id]) afficherFil();
+      break;
+    case "plus":
+      post.querySelector(".legende").classList.add("ouverte");
+      bouton.remove();
       break;
     case "chat":
       allerA("chat");
       ouvrirConversation(`lieu-${lieu.id}`);
       break;
     case "carte":
+    case "fiche":
       allerA("carte");
       setTimeout(() => ouvrirFiche(lieu), 120);
       break;
