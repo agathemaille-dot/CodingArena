@@ -940,3 +940,11 @@ button.heros-pastille:active { transform: scale(.97); }
   .chiffre-mini strong { font-size: 1.35rem; }
   .chiffre-mini span { font-size: .6rem; letter-spacing: -.01em; overflow: visible; text-overflow: clip; }
 }
+
+/* Profil : « Mes filtres » replié, petit triangle pour ouvrir */
+.filtres-repli > summary { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; cursor: pointer; list-style: none; }
+.filtres-repli > summary::-webkit-details-marker { display: none; }
+.filtres-repli > summary h2 { margin: 0; }
+.filtres-repli .filtres-triangle { width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-top: 10px solid var(--accent); transition: transform .2s ease; }
+.filtres-repli[open] .filtres-triangle { transform: rotate(180deg); }
+.filtres-repli[open] > summary { margin-bottom: 14px; }

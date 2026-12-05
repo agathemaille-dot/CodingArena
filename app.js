@@ -578,6 +578,8 @@ function allerA(page) {
   if (!PAGES[page]) return;
   basculerMenu(false);
   pageActive = page;
+  // En arrivant sur Profil, « Mes filtres » est toujours replié
+  if (page === "profil") { filtresOuverts = false; const repli = $("#profil-filtres-repli"); if (repli) repli.open = false; }
   const visibles = new Set(PAGES[page]);
   Object.values(PAGES).flat().forEach((id) => (document.getElementById(id).hidden = !visibles.has(id)));
   document.querySelectorAll(".entete [data-aller], .barre-appli [data-aller]").forEach((a) => {
@@ -1260,6 +1262,8 @@ function afficherPied() {
     </div>`;
 }
 const nbAVenir = () => { const n = evenementsVisibles().length; return `${n} événement${n > 1 ? "s" : ""} à venir pour vous`; };
+// Filtres du profil repliés par défaut ; un clic sur « Mes filtres » les ouvre ou les referme
+let filtresOuverts = false;
 function afficherProfil() {
   const p = etat.profil;
   const favoris = etat.favoris.map(trouverEvenement).filter(Boolean)
@@ -1273,13 +1277,13 @@ function afficherProfil() {
         <p class="sous-titre">${nbAVenir()}</p></div>
     </div>
 
-    <section class="carte-blanche">
-      <h2>Mes filtres</h2>
+    <details class="carte-blanche filtres-repli" id="profil-filtres-repli"${filtresOuverts ? " open" : ""}>
+      <summary><h2>Mes filtres</h2><span class="filtres-triangle" aria-hidden="true"></span></summary>
       <div id="profil-filtres">${casesFiltres(etat.filtres, "profil")}</div>
       <div class="ligne-actions">
         <button type="button" class="bouton bouton-secondaire" id="relancer-qcm">Relancer le questionnaire</button>
       </div>
-    </section>
+    </details>
 
     <section class="carte-blanche">
       <h2>Mes favoris</h2>
@@ -1335,6 +1339,7 @@ function afficherProfil() {
     afficherHeros(); afficherCalendrier(); afficherCarte(); afficherChiffres(); afficherUne(); icones();
   });
   $("#relancer-qcm").addEventListener("click", () => ouvrirQCM(true));
+  $("#profil-filtres-repli").addEventListener("toggle", (e) => (filtresOuverts = e.currentTarget.open));
   const champPrenom = $("#param-prenom");
   champPrenom.addEventListener("change", () => {
     const v = champPrenom.value.trim().slice(0, 30);
