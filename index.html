@@ -13,6 +13,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
 
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+
   <!-- Tailwind CSS (CDN, sans build) -->
   <script src="https://cdn.tailwindcss.com/3.4.16"></script>
   <script>
@@ -58,6 +60,15 @@
     .fondu { animation: fondu .3s ease both; }
     .animate-ping-lent { animation: ping-lent 2.4s cubic-bezier(0,0,.2,1) infinite; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    /* Marqueurs de la carte */
+    .marqueur-asso {
+      width: 34px; height: 34px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg);
+      background: var(--couleur); border: 3px solid #fff; box-shadow: 0 4px 12px rgba(45,49,66,.3);
+      color: #fff; font: 800 14px Nunito, sans-serif; cursor: pointer; display: grid; place-items: center;
+    }
+    .marqueur-asso > * { transform: rotate(45deg); }
+    .marqueur-zone { width: 18px; height: 18px; border-radius: 50%; background: #2D3142; border: 4px solid #fff; box-shadow: 0 0 0 6px rgba(45,49,66,.18); }
+    .maplibregl-popup-content { border-radius: 16px !important; padding: 10px 14px !important; font-family: Nunito, sans-serif; box-shadow: 0 10px 30px -10px rgba(45,49,66,.35) !important; }
     #chargement-initial { min-height: 100vh; display: grid; place-items: center; font-family: system-ui, sans-serif; color: #2D3142aa; }
   </style>
 </head>
@@ -71,9 +82,17 @@
   <script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
   <script>window.react = React; // nom attendu par le paquet UMD de lucide-react</script>
   <script src="https://unpkg.com/lucide-react@0.460.0/dist/umd/lucide-react.min.js"></script>
+  <!-- Carte : MapLibre GL + fond OpenStreetMap (OpenFreeMap, gratuit, sans clé) -->
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 
-  <!-- Données (fichier séparé, facile à remplacer par une API) puis l'application -->
+  <!-- Données (fichier séparé, facile à remplacer par une API) puis un fichier par écran -->
   <script src="mockAssociations.js"></script>
+  <script src="composants.js"></script>
+  <script src="questionnaire.js"></script>
+  <script src="carte.js"></script>
+  <script src="calendrier.js"></script>
+  <script src="chat.js"></script>
+  <script src="profil.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

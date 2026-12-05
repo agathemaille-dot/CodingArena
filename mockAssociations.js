@@ -1,4 +1,45 @@
 // ITAK : associations de Lille et de la métropole + filtrage
+
+// ============================================================
+//  Agenda publié par les associations (relevé le 5 décembre 2026)
+//  - evenements : dates précises annoncées sur leurs sites officiels
+//  - creneaux   : horaires d'accueil / d'ouverture publiés (jours : 1 = lundi … 7 = dimanche)
+//  Une association absente ici n'a rien publié : l'appli affiche alors des créneaux indicatifs.
+// ============================================================
+const PDF_BLONGIOS = "https://firebasestorage.googleapis.com/v0/b/les-blongios-1289b.appspot.com/o/pdf%2Fchantiers-calendars%2FCalendrier%20S2%202026_compressed.pdf?alt=media&token=ca7d4750-85b6-4ed2-aa37-c456d26f584e";
+const AGENDA = {
+  3: { creneaux: [
+    { jours: [2, 3], debut: null, fin: null, libelle: "Après-midi", detail: "Animations au local, mardi et mercredi après-midi", lien: "https://www.petitsfreresdespauvres.fr/nos-implantations/fraternite-des-hauts-de-france/les-petits-freres-des-pauvres-de-tourcoing/" },
+  ] },
+  5: { evenements: [
+    { date: "2026-12-05", debut: null, titre: "Chantier nature : coupe de ligneux, ouverture de fossés et prairies", lieu: "Marais de Fenain", lien: PDF_BLONGIOS },
+    { date: "2026-12-11", debut: null, titre: "Assemblée générale d'hiver", lieu: "MRES, Lille", lien: PDF_BLONGIOS },
+    { date: "2026-12-12", debut: null, titre: "Chantier nature : creusement de mare", lieu: "Terril Sainte-Marie, Auberchicourt", lien: PDF_BLONGIOS },
+  ] },
+  6: { creneaux: [
+    { jours: [2, 3, 4, 5], debut: "13:30", fin: "17:30", detail: "Ouverture du refuge", lien: "https://www.la-spa.fr/etablissement/maison-spa-de-tourcoing/" },
+    { jours: [6], debut: "10:00", fin: "12:30", detail: "Ouverture du refuge", lien: "https://www.la-spa.fr/etablissement/maison-spa-de-tourcoing/" },
+    { jours: [6], debut: "13:30", fin: "17:30", detail: "Ouverture du refuge", lien: "https://www.la-spa.fr/etablissement/maison-spa-de-tourcoing/" },
+  ] },
+  7: { creneaux: [
+    { jours: [1, 2, 3, 4, 5], debut: "09:30", fin: "12:00", detail: "Permanence de l'antenne", lien: "https://afev.org/hauts-france/lille-metropole" },
+    { jours: [1, 2, 3, 4, 5], debut: "14:00", fin: "17:30", detail: "Permanence de l'antenne", lien: "https://afev.org/hauts-france/lille-metropole" },
+  ] },
+  8: { creneaux: [
+    { jours: [1, 2, 3, 4], debut: "08:30", fin: "12:30", detail: "Accueil du Comité du Nord", lien: "https://www.ligue-cancer.net/nord" },
+    { jours: [1, 2, 3, 4], debut: "13:30", fin: "17:00", detail: "Accueil du Comité du Nord", lien: "https://www.ligue-cancer.net/nord" },
+    { jours: [5], debut: "13:30", fin: "16:30", detail: "Accueil du Comité du Nord", lien: "https://www.ligue-cancer.net/nord" },
+  ] },
+  10: {
+    evenements: [
+      { date: "2026-12-12", debut: "11:00", fin: "12:00", titre: "Réunion d'information « Devenir bénévole »", lieu: "En visioconférence", lien: "https://benevolat.croix-rouge.fr/association/croix-rouge-de-lille/devenir-benevole-reunion-dinformation-uvsoqbsojvu8" },
+    ],
+    creneaux: [
+      { jours: [1, 2, 3, 4, 5], debut: "09:00", fin: "12:00", detail: "Accueil de l'unité locale", lien: "https://www.croix-rouge.fr/unite-locale-de-lille-metropole" },
+      { jours: [1, 2, 3, 4], debut: "14:00", fin: "17:00", detail: "Accueil de l'unité locale", lien: "https://www.croix-rouge.fr/unite-locale-de-lille-metropole" },
+    ],
+  },
+};
 // Associations réelles de Lille et de la métropole (MEL).
 // Coordonnées relevées sur le site officiel de chaque association (lien dans « source ») en décembre 2026.
 // email / telephone = null quand l'association ne publie qu'un formulaire de contact.
@@ -88,7 +129,7 @@ const ASSOCIATIONS = [
     cause: "Santé", causes: ["Santé"],
     ville: "Lille", adresse: "4/6 rue Pierre Dupont, 59000 Lille", lat: 50.6342, lng: 3.0618,
     email: "cd59@ligue-cancer.net", telephone: "03 20 06 06 05",
-    site: "https://www.ligue-cancer.net/cd59", inscription: null,
+    site: "https://www.ligue-cancer.net/nord", inscription: null,
     description: "Soutien aux malades et à leurs proches, actions de prévention et collecte de fonds pour la recherche.",
     disponibilites: ["En semaine", "Missions ponctuelles"],
     competences: ["Écoute & Accompagnement", "Communication & Événementiel", "Action sur le terrain"],
@@ -117,7 +158,7 @@ const ASSOCIATIONS = [
     competences: ["Action sur le terrain", "Écoute & Accompagnement", "Logistique", "Administratif & Gestion"],
     source: "https://www.croix-rouge.fr/unite-locale-de-lille-metropole",
   },
-].map((a, i) => ({ id: i + 1, ...a }));
+].map((a, i) => ({ id: i + 1, ...a, evenements: [], creneaux: [], ...AGENDA[i + 1] }));
 
 // ============================================================
 //  Référentiels du questionnaire

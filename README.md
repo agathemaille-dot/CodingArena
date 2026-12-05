@@ -15,17 +15,28 @@ quelle association choisir, ni qui contacter.
 
 1. **Accueil** : « Trouvez l'association lilloise qui vous ressemble en 1 minute ».
 2. **Questionnaire** (une question à la fois) : causes → disponibilités → zone et distance → envies et compétences.
-3. **Résultats** : 5 à 6 cartes (nom, cause, ville, distance) avec un bouton **Rejoindre / S'affilier**.
+3. **4 onglets**, qui ne montrent que les 5 à 6 associations choisies grâce au questionnaire :
+   - **Carte** : les associations sur la carte (couleur = cause) et leurs fiches en dessous, avec **Rejoindre / S'affilier**.
+   - **Calendrier** : une semaine type croisée avec vos disponibilités (horaires d'accueil publiés, ou créneaux indicatifs) et les prochaines dates publiées.
+   - **Chat** : l'assistant ITAK répond à partir des données (qui est dispo le samedi, la plus proche, les contacts…).
+   - **Profil** : prénom, réponses au questionnaire, associations mises en favori ou contactées.
 4. **Contact** : email, téléphone, adresse, site et lien d'inscription, bouton « Copier l'email ».
+
+Tout est enregistré sur l'appareil (localStorage), sans compte ; le profil permet de tout effacer.
 
 ### Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Charge React 18, Tailwind CSS, les icônes Lucide (CDN) et la palette ITAK |
-| `app.js` | Les écrans en React (syntaxe `htm`, proche du JSX, sans compilation) |
-| `mockAssociations.js` | 10 vraies associations de la MEL (coordonnées relevées sur leurs sites officiels, lien dans `source`) + la fonction de filtrage `rechercherAssociations()` |
+| `index.html` | Charge React 18, Tailwind CSS, Lucide, MapLibre (CDN), la palette ITAK et les fichiers ci-dessous |
+| `mockAssociations.js` | 10 vraies associations de la MEL (coordonnées relevées sur leurs sites officiels, lien dans `source`), leur agenda publié, et la fonction de filtrage `rechercherAssociations()` |
+| `composants.js` | Éléments partagés : icônes, en-tête, carte d'association, fenêtre de contact |
+| `questionnaire.js` | Accueil, questionnaire en 4 étapes, chargement |
+| `carte.js` / `calendrier.js` / `chat.js` / `profil.js` | Les 4 onglets |
+| `app.js` | Assemblage, navigation et enregistrement sur l'appareil |
 | `logo.svg` | Le logo |
+
+Les écrans sont écrits en React avec `htm` (syntaxe proche du JSX, sans compilation).
 
 Pour brancher une vraie API plus tard, il suffit de modifier `rechercherAssociations()` dans
 `mockAssociations.js` (exemple de `fetch` en commentaire).
