@@ -10,6 +10,7 @@ const CLES = {
   likes: "pres-d-ici-likes",
   messages: "pres-d-ici-messages",
   enregistres: "pres-d-ici-enregistres",
+  descriptions: "pres-d-ici-descriptions",
 };
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 
@@ -57,6 +58,7 @@ function ecrire(cle, valeur) {
 let lieux = [...LIEUX_DEMO, ...lire(CLES.lieux, [])];
 let likes = lire(CLES.likes, {});
 let enregistres = lire(CLES.enregistres, {});
+let descriptions = lire(CLES.descriptions, {}); // descriptions écrites par les organisateurs eux-mêmes
 let messages = lire(CLES.messages, {});
 let villeChoisie = lire(CLES.ville, "france");
 if (villeChoisie !== "france" && !VILLES.some((v) => v.nom === villeChoisie)) villeChoisie = "france";
@@ -223,6 +225,23 @@ function contenuAvatar(l, nom) {
   return `${lettres}<img class="logo-avatar" src="${echapper(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />`;
 }
 
+// Description : celle écrite par l'organisateur s'il l'a fournie, sinon notre résumé de la source
+function descriptionDe(l) {
+  const propre = descriptions[l.id];
+  if (propre?.texte) return { texte: propre.texte, officielle: true, auteur: propre.auteur };
+  return { texte: l.description || "", officielle: !!l.publie };
+}
+function lienSource(l) {
+  return /^https?:\/\//.test(l.source || "")
+    ? `<a href="${echapper(l.source)}" target="_blank" rel="noopener">Lire leur présentation ↗</a>` : "";
+}
+function mentionDescription(l) {
+  const d = descriptionDe(l);
+  if (d.officielle) return `<p class="mention officielle">✓ Description écrite par l'organisateur${d.auteur ? ` (${echapper(d.auteur)})` : ""}</p>`;
+  const lien = lienSource(l);
+  return `<p class="mention">Résumé rédigé à partir de la source${lien ? ` · ${lien}` : ""}</p>`;
+}
+
 function couverturePost(l) {
   return `
     <div class="couverture ${l.type}">
@@ -240,7 +259,8 @@ function htmlPost(l, i) {
   const garde = !!enregistres[l.id];
   const nbMessages = (messages[`lieu-${l.id}`] || []).length;
   const aujourdhui = estAujourdhui(l);
-  const longue = (l.description || "").length > 80;
+  const desc = descriptionDe(l);
+  const longue = desc.texte.length > 80;
   return `
     <article class="post" data-id="${l.id}" style="animation-delay:${Math.min(i, 6) * 50}ms">
       <header class="post-entete">
@@ -263,8 +283,9 @@ function htmlPost(l, i) {
       </div>
       <div class="post-texte">
         ${aime ? '<p class="jaime">Vous aimez ça</p>' : ""}
-        <p class="legende"><strong>${echapper(l.nom)}</strong>${echapper(l.description || "")}</p>
+        <p class="legende"><strong>${echapper(l.nom)}</strong>${echapper(desc.texte)}</p>
         ${longue ? '<button class="lien-gris" data-action="plus">plus</button>' : ""}
+        ${mentionDescription(l)}
         <button class="lien-gris" data-action="chat">${nbMessages ? `Voir ${nbMessages > 1 ? `les ${nbMessages} messages` : "le message"}` : "Ajouter un message…"}</button>
         <p class="horodatage">${aujourdhui ? '<span class="aujourdhui">Aujourd\'hui</span> · ' : ""}${echapper(texteQuand(l))}${l.horaires ? ` · ${echapper(l.horaires)}` : ""}</p>
       </div>
@@ -511,7 +532,11 @@ function ouvrirFiche(lieu) {
     <span class="etiquette">${ICONES[lieu.type]}${lieu.type === "caritatif" ? "Solidaire" : "Producteur local"}</span>
     <h2>${echapper(lieu.nom)}</h2>
     <p class="categorie">${echapper(lieu.categorie)} · ${lieu.frequence === "recurrent" ? "Récurrent" : "Ponctuel"}</p>
-    ${lieu.description ? `<p class="description">${echapper(lieu.description)}</p>` : ""}
+    <div class="bloc-description">
+      ${descriptionDe(lieu).texte ? `<p class="description">${echapper(descriptionDe(lieu).texte)}</p>` : ""}
+      ${mentionDescription(lieu)}
+      ${lieu.publie ? "" : `<button class="lien-btn modifier-desc" data-modifier>${descriptions[lieu.id] ? "Modifier votre description" : `C'est votre ${lieu.type === "producteur" ? "ferme" : "association"} ? Écrivez votre description`}</button>`}
+    </div>
     <div class="infos">
       ${ligne("calendrier", `<strong>${echapper(texteQuand(lieu))}</strong>`)}
       ${lieu.horaires ? ligne("horloge", echapper(lieu.horaires)) : ""}
@@ -525,9 +550,47 @@ function ouvrirFiche(lieu) {
     </div>`;
   fiche.querySelector(".close").onclick = fermerFiche;
   fiche.querySelector("[data-discuter]").onclick = () => { allerA("chat"); ouvrirConversation(`lieu-${lieu.id}`); };
+  fiche.querySelector("[data-modifier]")?.addEventListener("click", () => formulaireDescription(lieu));
   fiche.scrollTop = 0;
   centrerSur(lieu.lat, lieu.lng);
   majSelection(ancien);
+}
+
+// L'organisateur écrit lui-même sa description (prototype : enregistrée sur cet appareil)
+function formulaireDescription(lieu) {
+  const bloc = document.querySelector("#detail .bloc-description");
+  const actuelle = descriptions[lieu.id];
+  bloc.innerHTML = `
+    <form class="form-description">
+      <label>Votre description
+        <textarea name="texte" rows="5" maxlength="600" required placeholder="Présentez votre ${lieu.type === "producteur" ? "ferme, vos produits, votre façon de travailler" : "association et cet événement"}…">${echapper(actuelle?.texte || "")}</textarea>
+      </label>
+      <input name="auteur" maxlength="60" placeholder="Votre nom ou rôle (ex. gérant de la ferme)" value="${echapper(actuelle?.auteur || "")}" />
+      <label class="case"><input type="checkbox" name="certifie" required /> Je représente « ${echapper(lieu.organisateur?.split(" · ")[0] || lieu.nom)} »</label>
+      <div class="boutons">
+        <button type="submit" class="primaire">Enregistrer</button>
+        <button type="button" class="secondaire" data-annuler>Annuler</button>
+        ${actuelle ? '<button type="button" class="lien-btn" data-retirer>Revenir au résumé</button>' : ""}
+      </div>
+    </form>`;
+  const form = bloc.querySelector("form");
+  form.querySelector("textarea").focus();
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(form));
+    descriptions[lieu.id] = { texte: d.texte.trim(), auteur: d.auteur.trim(), t: Date.now() };
+    if (!ecrire(CLES.descriptions, descriptions)) return;
+    toast("Description enregistrée ✓");
+    afficherFil();
+    ouvrirFiche(lieu);
+  });
+  form.querySelector("[data-annuler]").onclick = () => ouvrirFiche(lieu);
+  form.querySelector("[data-retirer]")?.addEventListener("click", () => {
+    delete descriptions[lieu.id];
+    ecrire(CLES.descriptions, descriptions);
+    afficherFil();
+    ouvrirFiche(lieu);
+  });
 }
 
 function fermerFiche() {

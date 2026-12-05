@@ -455,7 +455,25 @@ svg.trait { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin
 .etiquette svg { width: 13px; height: 13px; }
 .detail h2 { margin: 12px 36px 6px 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
 .detail .categorie { font-size: 14px; color: var(--texte-doux); margin: 0 0 14px; }
-.detail .description { font-size: 15px; line-height: 1.5; margin: 0 0 16px; }
+.detail .description { font-size: 15px; line-height: 1.5; margin: 0 0 6px; white-space: pre-line; }
+.bloc-description { margin-bottom: 16px; }
+.mention { font-size: 12px !important; color: var(--texte-doux); margin: 0 0 5px; }
+.mention a { color: var(--primaire); font-weight: 600; text-decoration: none; }
+.mention a:hover { text-decoration: underline; }
+.mention.officielle { color: var(--primaire); font-weight: 600; }
+.modifier-desc { padding: 6px 0; font-size: 14px; }
+.form-description { display: grid; gap: 8px; }
+.form-description label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.form-description textarea, .form-description input:not([type=checkbox]) {
+  width: 100%; border: 0; outline: 0; border-radius: 10px; padding: 10px 12px;
+  background: var(--fond); box-shadow: 0 0 0 1px var(--separateur); font-size: 14px; font-weight: 400; resize: vertical;
+}
+.form-description textarea:focus, .form-description input:focus { box-shadow: 0 0 0 2px rgba(15,110,90,.35); }
+.form-description .case { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.form-description .boutons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.form-description .primaire, .form-description .secondaire { height: 38px; padding: 0 16px; border-radius: 10px; font-weight: 600; font-size: 14px; }
+.form-description .primaire { background: var(--primaire); color: white; }
+.form-description .secondaire { background: var(--remplissage); }
 .detail .photo-fiche { width: 100%; border-radius: var(--rayon); margin-bottom: 14px; display: block; }
 .infos { background: var(--fond); border-radius: var(--rayon); overflow: hidden; }
 .info { display: flex; gap: 12px; padding: 11px 14px; font-size: 14px; line-height: 1.4; }
