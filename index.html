@@ -10,7 +10,7 @@
   <!-- Police -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Carte Leaflet (CDN) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -67,6 +67,7 @@
           <h1>Calendrier</h1>
           <p id="calendrier-resume" class="sous-titre"></p>
         </header>
+        <div id="jours" class="jours" aria-label="Aller à une date"></div>
         <div id="calendrier-liste" class="calendrier-liste"></div>
       </section>
 
@@ -76,7 +77,11 @@
           <h1>Carte</h1>
           <p id="carte-resume" class="sous-titre"></p>
         </header>
-        <div id="carte" class="carte" role="region" aria-label="Carte des événements"></div>
+        <div id="carte-cadre" class="carte-cadre">
+          <div id="carte" class="carte" role="region" aria-label="Carte des événements"></div>
+          <div id="carte-filtres" class="carte-filtres" aria-label="Filtrer par thème"></div>
+          <div id="carte-apercu" class="carte-apercu" hidden></div>
+        </div>
       </section>
 
       <!-- Onglet 3 : Profil & paramètres -->
