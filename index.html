@@ -2,98 +2,111 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f3f5f7" />
   <title>Près d'ici · Solidaire & Local</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="logo">📍</span>
+  <!-- Carte en plein écran, les panneaux flottent par-dessus -->
+  <div id="map"></div>
+
+  <aside class="panel">
+    <div class="poignee" aria-hidden="true"></div>
+
+    <header class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
+      </div>
       <div>
         <h1>Près d'ici</h1>
-        <p>Où aider, où acheter local, autour de toi</p>
+        <p>Où aider, où acheter local</p>
       </div>
-    </div>
-    <form id="search-form" class="search">
-      <input id="search-input" type="search" placeholder="Une ville : Lille, Roubaix, Arras…" autocomplete="off" />
-      <button type="submit">Aller</button>
-      <button type="button" id="locate-btn" title="Me localiser">🎯</button>
+    </header>
+
+    <form id="search-form" class="search" role="search">
+      <svg class="loupe" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+      <input id="search-input" type="search" placeholder="Rechercher une ville" autocomplete="off" />
+      <button type="button" id="locate-btn" class="icone-btn" title="Me localiser" aria-label="Me localiser">
+        <svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.2 2.3L12.5 20 21 3Z"/></svg>
+      </button>
     </form>
-  </header>
 
-  <main class="layout">
-    <aside class="sidebar">
-      <section class="filters">
-        <div class="filter-group" id="filter-type">
-          <button class="chip active" data-type="tous">Tout</button>
-          <button class="chip chip-caritatif" data-type="caritatif">💙 Solidaire</button>
-          <button class="chip chip-producteur" data-type="producteur">🟢 Producteurs</button>
-        </div>
-        <div class="filter-row">
-          <label>Quand
-            <select id="filter-quand">
-              <option value="tout">Tout</option>
-              <option value="aujourdhui">Aujourd'hui</option>
-              <option value="weekend">Ce week-end</option>
-            </select>
-          </label>
-          <label>Fréquence
-            <select id="filter-frequence">
-              <option value="tout">Tout</option>
-              <option value="ponctuel">Ponctuel</option>
-              <option value="recurrent">Récurrent</option>
-            </select>
-          </label>
-        </div>
-        <label class="full">Catégorie
-          <select id="filter-categorie">
-            <option value="tout">Toutes</option>
-          </select>
-        </label>
-      </section>
+    <div class="segmented" id="filter-type" role="tablist">
+      <button class="chip active" data-type="tous" role="tab">Tout</button>
+      <button class="chip" data-type="caritatif" role="tab">Solidaire</button>
+      <button class="chip" data-type="producteur" role="tab">Producteurs</button>
+      <span class="segmented-fond" aria-hidden="true"></span>
+    </div>
 
-      <div class="list-header">
-        <span id="count">0 lieu</span>
-        <button id="add-btn" class="primary">＋ Ajouter</button>
-      </div>
-      <ul id="list" class="list"></ul>
-      <p class="demo-note">Sources : lille.fr, Oazis, guides des marchés. Vérifiez auprès des organisateurs.</p>
-    </aside>
-
-    <section class="map-wrap">
-      <div id="map"></div>
-      <article id="detail" class="detail hidden"></article>
-    </section>
-  </main>
-
-  <dialog id="add-dialog">
-    <form id="add-form" method="dialog">
-      <h2>Ajouter un lieu ou un événement</h2>
-      <p class="hint">📍 <u>Clique ici</u>, puis sur la carte pour placer le point.</p>
-      <label>Nom <input name="nom" required /></label>
-      <label>Type
-        <select name="type">
-          <option value="caritatif">💙 Événement solidaire</option>
-          <option value="producteur">🟢 Producteur local</option>
+    <div class="filtres">
+      <label class="pilule">
+        <span>Quand</span>
+        <select id="filter-quand">
+          <option value="tout">Tout</option>
+          <option value="aujourdhui">Aujourd'hui</option>
+          <option value="weekend">Ce week-end</option>
         </select>
       </label>
-      <label>Catégorie <input name="categorie" placeholder="Collecte, Marché, Ferme…" required /></label>
-      <label>Fréquence
-        <select name="frequence">
+      <label class="pilule">
+        <span>Fréquence</span>
+        <select id="filter-frequence">
+          <option value="tout">Tout</option>
           <option value="ponctuel">Ponctuel</option>
           <option value="recurrent">Récurrent</option>
         </select>
       </label>
-      <label>Date (si ponctuel) <input name="date" type="date" /></label>
-      <label>Horaires <input name="horaires" placeholder="Samedi 9h-13h" /></label>
-      <label>Adresse <input name="adresse" /></label>
-      <label>Description <textarea name="description" rows="3"></textarea></label>
-      <p class="coords">Position : <span id="add-coords">clique sur la carte</span></p>
+      <label class="pilule">
+        <span>Catégorie</span>
+        <select id="filter-categorie">
+          <option value="tout">Toutes</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="list-header">
+      <span id="count">0 lieu</span>
+      <button id="add-btn" class="lien-btn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>
+        Ajouter
+      </button>
+    </div>
+
+    <ul id="list" class="list"></ul>
+    <p class="source-note">Sources : lille.fr, Oazis, guides des marchés. Vérifiez auprès des organisateurs.</p>
+  </aside>
+
+  <article id="detail" class="detail hidden" aria-live="polite"></article>
+
+  <dialog id="add-dialog">
+    <form id="add-form" method="dialog">
+      <h2>Nouveau lieu</h2>
+      <p class="hint">Toucher ici, puis la carte, pour placer le point</p>
+      <div class="groupe">
+        <input name="nom" placeholder="Nom" required />
+        <select name="type">
+          <option value="caritatif">Événement solidaire</option>
+          <option value="producteur">Producteur local</option>
+        </select>
+        <input name="categorie" placeholder="Catégorie (Collecte, Marché, Ferme…)" required />
+      </div>
+      <div class="groupe">
+        <select name="frequence">
+          <option value="ponctuel">Ponctuel</option>
+          <option value="recurrent">Récurrent</option>
+        </select>
+        <input name="date" type="date" aria-label="Date (si ponctuel)" />
+        <input name="horaires" placeholder="Horaires (Samedi 9h-13h)" />
+      </div>
+      <div class="groupe">
+        <input name="adresse" placeholder="Adresse" />
+        <textarea name="description" rows="3" placeholder="Description"></textarea>
+      </div>
+      <p class="coords">Position : <span id="add-coords">touche la carte</span></p>
       <div class="dialog-actions">
-        <button value="cancel" formnovalidate>Annuler</button>
-        <button value="ok" class="primary">Ajouter</button>
+        <button value="cancel" formnovalidate class="secondaire">Annuler</button>
+        <button value="ok" class="primaire">Ajouter</button>
       </div>
     </form>
   </dialog>
