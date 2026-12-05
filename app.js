@@ -1,5 +1,5 @@
 /* =========================================================
-   LilleAsso : toute la logique de l'application
+   LocalisAsso : toute la logique de l'application
    - QCM d'accueil + validation des filtres
    - Puis une seule page qu'on fait défiler, avec les onglets en haut :
      accueil, Calendrier, Carte (Leaflet), chiffres, à la une, espace association, Profil
@@ -36,7 +36,7 @@ function toast(message) {
 }
 
 // ---------- Stockage sur l'appareil (localStorage) ----------
-const CLE = "lilleasso";
+const CLE = "localisasso";
 const ETAT_VIDE = {
   connecte: false,
   profil: { prenom: "", rappels: true },

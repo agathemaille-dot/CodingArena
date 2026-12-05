@@ -6,7 +6,7 @@
    - EVENEMENTS : vrais événements, vérifiés sur la page indiquée dans « source »
    ========================================================= */
 
-const APP_NAME = "LilleAsso";
+const APP_NAME = "LocalisAsso";
 
 // Couleurs foncées pour rester lisibles sur fond clair
 const THEMES = [
