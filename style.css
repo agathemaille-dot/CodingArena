@@ -734,3 +734,15 @@ span.heros-credit { cursor: default; }
 /* Bas de page : légende de la photo */
 .pied-photo { position: relative; }
 .pied-photo figcaption { position: absolute; left: 16px; right: 16px; bottom: 12px; font-size: .75rem; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+
+/* =========================================================
+   PAGES SÉPARÉES : une seule page visible à la fois
+   ========================================================= */
+html { scroll-behavior: auto; }
+main.contenu > [hidden] { display: none !important; }
+/* Accueil sans bouton : le bloc jaune prend toute la hauteur à côté de la photo */
+.heros-site { grid-template-rows: auto minmax(300px, 1fr); }
+@media (min-width: 860px) {
+  .heros-site { grid-template-rows: 1fr; }
+  .heros-site .heros-photo { grid-row: 1; }
+}

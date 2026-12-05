@@ -227,11 +227,20 @@ function brancherCases(racine, filtres, apres) {
 /* =========================================================
    2. NAVIGATION
    ========================================================= */
-/* Le site est une seule page qu'on fait défiler : en-tête fixe avec les onglets en haut,
-   puis toutes les sections les unes sous les autres. Les éléments en plus (en-tête, accueil,
-   chiffres, « à la une », pied de page) sont créés ici pour ne pas toucher à index.html. */
+/* Pages séparées : en-tête fixe avec les onglets en haut, une seule page affichée à la fois.
+   Les éléments en plus (en-tête, accueil, chiffres, « à la une », pied de page) sont créés ici
+   pour ne pas toucher à index.html. */
+// Sections affichées sur chaque page
+const PAGES = {
+  accueil: ["haut", "vue-engager", "vue-chiffres", "vue-une"],
+  calendrier: ["vue-calendrier"],
+  carte: ["vue-carte"],
+  profil: ["vue-profil"],
+  organisateur: ["vue-organisateur"],
+};
+let pageActive = "accueil";
 const SECTIONS = [
-  { id: "engager", label: "S'engager" },
+  { id: "accueil", label: "Accueil" },
   { id: "calendrier", label: "Calendrier" },
   { id: "carte", label: "Carte" },
   { id: "profil", label: "Profil" },
@@ -247,10 +256,10 @@ function construireSite() {
   entete.className = "entete";
   entete.innerHTML = `
     <div class="entete-ligne">
-      <a href="#haut" class="logo-mot entete-logo" data-aller="haut"><img src="logo.svg" alt="" width="34" height="34" /> ${APP_NAME}</a>
-      <nav class="entete-nav" id="entete-nav" aria-label="Sections">
-        ${SECTIONS.map((s) => `<a href="#vue-${s.id}" class="entete-lien" data-aller="${s.id}">${s.label}</a>`).join("")}
-        <a href="#vue-organisateur" class="entete-bouton" data-aller="organisateur">Espace association</a>
+      <a href="#accueil" class="logo-mot entete-logo" data-aller="accueil"><img src="logo.svg" alt="" width="34" height="34" /> ${APP_NAME}</a>
+      <nav class="entete-nav" id="entete-nav" aria-label="Pages">
+        ${SECTIONS.map((s) => `<a href="#${s.id}" class="entete-lien" data-aller="${s.id}">${s.label}</a>`).join("")}
+        <a href="#organisateur" class="entete-bouton" data-aller="organisateur">Espace association</a>
       </nav>
       <button type="button" class="entete-burger" id="entete-burger" aria-expanded="false" aria-controls="entete-nav" aria-label="Ouvrir le menu"><i data-lucide="menu"></i></button>
     </div>`;
@@ -282,10 +291,8 @@ function construireSite() {
   pied.id = "pied";
   app.insertBefore(pied, $(".barre-bas"));
 
-  ["engager", "calendrier", "carte", "chiffres", "une", "organisateur", "profil"].forEach((v) => ($(`#vue-${v}`).hidden = false));
-
-  // Clics sur les onglets, le logo et les boutons qui mènent à une section
-  app.addEventListener("click", (e) => {
+  // Clics sur les onglets et le logo de l'en-tête
+  entete.addEventListener("click", (e) => {
     const lien = e.target.closest("a[data-aller]");
     if (!lien) return;
     e.preventDefault();
@@ -294,21 +301,6 @@ function construireSite() {
   $("#entete-burger").addEventListener("click", () => basculerMenu());
   heros.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
   une.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
-  pied.addEventListener("click", (e) => { if (e.target.closest("#pied-deco")) { allerA("profil"); confirmerDeconnexion = true; afficherProfil(); } });
-
-  // Onglet en gras selon la section visible à l'écran
-  const observateur = new IntersectionObserver((entrees) => {
-    entrees.forEach((en) => {
-      if (!en.isIntersecting) return;
-      const id = en.target.id.replace("vue-", "");
-      document.querySelectorAll(".entete [data-aller]").forEach((a) => {
-        const actif = a.dataset.aller === id;
-        a.classList.toggle("actif", actif);
-        if (actif) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
-      });
-    });
-  }, { rootMargin: "-45% 0px -50% 0px" });
-  ["haut", "vue-engager", "vue-calendrier", "vue-carte", "vue-chiffres", "vue-une", "vue-organisateur", "vue-profil"].forEach((id) => observateur.observe(document.getElementById(id)));
   window.addEventListener("scroll", () => entete.classList.toggle("defile", window.scrollY > 10), { passive: true });
 }
 
@@ -337,18 +329,26 @@ function ouvrirSite() {
   afficherOrganisateur();
   afficherProfil();
   afficherPied();
-  window.scrollTo({ top: 0 });
+  allerA("accueil");
   if (!MOINS_ANIMATIONS) requestAnimationFrame(parallaxe);
   icones();
 }
 
-// Fait défiler la page jusqu'à une section
-function allerA(onglet) {
+// Affiche une page (et masque les autres), puis remonte en haut
+function allerA(page) {
+  if (!PAGES[page]) return;
   basculerMenu(false);
-  const cible = onglet === "haut" ? document.body : document.getElementById(`vue-${onglet}`);
-  if (!cible) return;
-  if (onglet === "haut") window.scrollTo({ top: 0, behavior: "smooth" });
-  else cible.scrollIntoView({ behavior: "smooth", block: "start" });
+  pageActive = page;
+  const visibles = new Set(PAGES[page]);
+  Object.values(PAGES).flat().forEach((id) => (document.getElementById(id).hidden = !visibles.has(id)));
+  document.querySelectorAll(".entete [data-aller]").forEach((a) => {
+    const actif = a.dataset.aller === page;
+    a.classList.toggle("actif", actif);
+    if (actif) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  window.scrollTo({ top: 0, behavior: "instant" });
+  // La carte doit recalculer sa taille quand elle redevient visible
+  if (page === "carte" && carte) setTimeout(() => carte.invalidateSize(), 50);
 }
 
 // Redessine les sections qui dépendent des filtres ou des favoris
@@ -363,7 +363,6 @@ function rafraichirTout() {
   rafraichir();
   afficherCarte();
 }
-$("#retour-profil").addEventListener("click", () => allerA("profil"));
 
 // L'ancien menu latéral et la barre du bas restent dans index.html mais sont masqués (voir style.css) :
 // la navigation passe par les onglets de l'en-tête.
@@ -444,8 +443,7 @@ function afficherCalendrier() {
       </section>`;
   }).join("") : `
     <div class="vide">
-      <p>Aucun événement à venir ne correspond à vos filtres.</p>
-      <button type="button" class="bouton bouton-secondaire" data-aller="profil">Modifier mes filtres</button>
+      <p>Aucun événement à venir ne correspond à vos filtres. Vous pouvez les modifier dans l'onglet Profil.</p>
     </div>`;
   icones();
 }
@@ -454,8 +452,6 @@ $("#calendrier-liste").addEventListener("click", (e) => {
   if (ouvrir) return ouvrirFiche(ouvrir.dataset.ouvrir);
   const plus = e.target.closest("[data-jour]");
   if (plus) { const d = plus.dataset.jour; joursDeplies.has(d) ? joursDeplies.delete(d) : joursDeplies.add(d); afficherCalendrier(); }
-  const aller = e.target.closest("[data-aller]");
-  if (aller) allerA(aller.dataset.aller);
 });
 $("#jours").addEventListener("click", (e) => {
   const b = e.target.closest("[data-aller-jour]");
@@ -759,7 +755,6 @@ function afficherHeros() {
         <h1>Agir près de chez soi.</h1>
         <p>Les événements associatifs de Lille et de la métropole, triés selon vos envies.</p>
       </div>
-      <a href="#vue-calendrier" class="heros-bouton" data-aller="calendrier">Voir les événements</a>
       <figure class="heros-photo">
         ${diapos.map((v, i) => `<div class="heros-diapo${i === diapoActive % diapos.length ? " actif" : ""}">
           ${imgPhoto(v, i === 0 ? "eager" : "lazy")}
@@ -817,8 +812,7 @@ function afficherEngager() {
     }).join("")}</div>
     <div class="grands-chiffres">${ENGAGER_CHIFFRES.map((c) => `
       <div class="grand-chiffre"><strong>${c.chiffre}</strong><p>${c.texte}</p>${lienSource(c.source)}</div>`).join("")}
-    </div>
-    <div class="engager-action"><a href="#vue-calendrier" class="bouton bouton-principal" data-aller="calendrier">Trouver un événement solidaire</a></div>`;
+    </div>`;
 }
 
 // En chiffres : blocs de hauteurs différentes
@@ -875,12 +869,10 @@ function afficherPied() {
     <div class="pied-bloc">
       <div class="pied-haut">
         <span class="pied-logo"><img src="logo.svg" alt="" width="52" height="52" /> ${APP_NAME}</span>
-        <a href="#vue-organisateur" class="pied-bouton" data-aller="organisateur">Publier un événement</a>
       </div>
       <div class="pied-colonnes">
-        <div><strong>Explorer</strong>${SECTIONS.map((s) => `<a href="#vue-${s.id}" data-aller="${s.id}">${s.label}</a>`).join("")}</div>
         <div><strong>Sources</strong><span>Sites officiels des associations et de la Ville de Lille</span></div>
-        <div><strong>Vos données</strong><span>Enregistrées sur cet appareil uniquement</span><button type="button" id="pied-deco">Se déconnecter</button></div>
+        <div><strong>Vos données</strong><span>Enregistrées sur cet appareil uniquement</span></div>
       </div>
       <p class="pied-mention">© 2026 ${APP_NAME} · Lille et métropole</p>
     </div>`;
