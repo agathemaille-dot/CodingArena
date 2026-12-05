@@ -56,7 +56,10 @@ function joursDuWeekend() {
 }
 
 function alieuLe(lieu, jour) {
-  if (lieu.frequence === "ponctuel") return lieu.date === dateISO(jour);
+  if (lieu.frequence === "ponctuel") {
+    const j = dateISO(jour);
+    return j >= lieu.date && j <= (lieu.dateFin || lieu.date);
+  }
   return (lieu.jours || []).includes(jour.getDay());
 }
 
@@ -78,8 +81,11 @@ function lieuxFiltres() {
 
 function texteQuand(lieu) {
   if (lieu.frequence === "ponctuel" && lieu.date) {
-    const d = new Date(lieu.date + "T12:00:00");
-    return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    const format = (iso, options) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", options);
+    if (lieu.dateFin && lieu.dateFin !== lieu.date) {
+      return `du ${format(lieu.date, { day: "numeric", month: "long" })} au ${format(lieu.dateFin, { day: "numeric", month: "long" })}`;
+    }
+    return format(lieu.date, { weekday: "long", day: "numeric", month: "long" });
   }
   if (lieu.jours?.length === 7) return "Tous les jours";
   return (lieu.jours || []).map((j) => JOURS[j]).join(", ");
@@ -143,8 +149,12 @@ function ouvrirFiche(lieu) {
     <p>📅 <strong>${echapper(texteQuand(lieu))}</strong>${lieu.frequence === "recurrent" ? " (récurrent)" : ""}</p>
     ${lieu.horaires ? `<p>🕒 ${echapper(lieu.horaires)}</p>` : ""}
     ${lieu.adresse ? `<p>📍 ${echapper(lieu.adresse)}</p>` : ""}
+    ${lieu.organisateur ? `<p>👥 ${echapper(lieu.organisateur)}</p>` : ""}
     ${lieu.contact ? `<p>✉️ ${echapper(lieu.contact)}</p>` : ""}
-    <div class="actions"><a href="${itineraire}" target="_blank" rel="noopener">Y aller</a></div>`;
+    <div class="actions">
+      <a href="${itineraire}" target="_blank" rel="noopener">Y aller</a>
+      ${/^https:\/\//.test(lieu.source || "") ? `<a class="secondaire" href="${echapper(lieu.source)}" target="_blank" rel="noopener">Source</a>` : ""}
+    </div>`;
   fiche.querySelector(".close").onclick = fermerFiche;
   carte.setView([lieu.lat, lieu.lng], Math.max(carte.getZoom(), 15));
   afficher();
