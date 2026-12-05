@@ -200,6 +200,14 @@ function visuelPost(l) {
     ${ph.site ? `<span class="credit-photo">Photo : ${echapper(ph.site)}</span>` : ""}` : ""}`;
 }
 
+// Rond de profil : le logo de l'organisateur s'il est connu (photos.js), sinon ses initiales
+function contenuAvatar(l, nom) {
+  const logo = typeof LOGOS_SOURCES !== "undefined" && LOGOS_SOURCES[l.id];
+  const lettres = echapper(initiales(nom));
+  if (!logo || !/^https:\/\//.test(logo)) return lettres;
+  return `${lettres}<img class="logo-avatar" src="${echapper(logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />`;
+}
+
 function couverturePost(l) {
   return `
     <div class="couverture ${l.type}">
@@ -217,7 +225,7 @@ function htmlPost(l, i) {
   return `
     <article class="post" data-id="${l.id}" style="animation-delay:${Math.min(i, 6) * 50}ms">
       <header class="post-entete">
-        <div class="avatar ${l.type}">${echapper(initiales(auteur))}</div>
+        <div class="avatar ${l.type}">${contenuAvatar(l, auteur)}</div>
         <div class="post-auteur">
           <strong>${echapper(auteur)}</strong>
           <span>${echapper(l.adresse || villeDe(l))}</span>
@@ -652,7 +660,7 @@ function infosConversation(id) {
   }
   const lieu = trouverLieu(id.replace("lieu-", ""));
   if (!lieu) return null;
-  return { nom: lieu.nom, sous: texteQuand(lieu), avatar: echapper(initiales(lieu.organisateur || lieu.nom)), classe: lieu.type, lieu };
+  return { nom: lieu.nom, sous: texteQuand(lieu), avatar: contenuAvatar(lieu, lieu.organisateur || lieu.nom), classe: lieu.type, lieu };
 }
 
 function apercuDernier(id) {

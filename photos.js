@@ -34,3 +34,20 @@ const PHOTOS_SOURCES = {
   152: "https://www.secourspopulaire.fr/app/uploads/sites/399/2026/10/chalet--819x1024.png",
   156: "https://bonjour-clermont.fr/api/image?u=https%3A%2F%2Fwww.clermontauvergnevolcans.com%2Fwp-content%2Fuploads%2Fexternal%2F43815710.png&v=2&w=1600&f=jpeg",
 };
+
+// Logos des organisateurs (site officiel de la ferme ou de l'association), affichés dans le rond
+// de profil quand le lieu n'a pas de photo. Hébergés sur le site d'origine. Relevé le 5 décembre 2026.
+const LOGOS_SOURCES = {
+  11: "https://www.cueillettedelafermeduparadis.fr/images/facebook-images/LOGO_la-ferme-du-paradis.jpg",
+  12: "https://www.aux-4-vents.fr/themes/defaut/img/elementgraphique/element_graphique_30.webp?v=1793111038",
+  15: "https://lesserresdespres.com/lesserresdespres/wp-content/uploads/2022/03/Logo-SDP-avec-BL.png",
+  106: "https://www.vinsdecrenisse.com/templates/yootheme/cache/d3/Logo-Domaine-Decrenisse-d312392a.jpeg",
+  113: "https://www.lafermedebordebio.fr/apps/uploads/2020/08/Logo-Bordebio-couleur-Sans-fond.png",
+  114: "https://fermelesfleurettes.com/apps/uploads/2021/10/logo-cropped.png",
+  122: "https://static.wixstatic.com/media/8f0fa6_a47a44d57f004c2aaf8c60f83589c952~mv2.jpg/v1/fill/w_223,h_103,al_c,q_80,usm_0.66_1.00_0.01,enc_avif,quality_auto/Logo-V",
+  134: "https://fermedevertessec.com/img/logo-1660639727.jpg",
+  136: "https://cdn.socleo.org/media/UBXWY8VL/R/le_vivier_des_saveurs-1.jpg",
+  148: "https://www.spf37.org/wp-content/themes/spf37/images/logo-Secours-Populaire-Francais.jpg",
+  149: "https://www.spf37.org/wp-content/themes/spf37/images/logo-Secours-Populaire-Francais.jpg",
+  151: "https://www.verger-de-taille.com/images/logo-vergers-1-350x350.png",
+};
