@@ -102,13 +102,18 @@ main { position: fixed; inset: var(--appbar-h) 0 0 0; }
 
 /* ---------- Barre d'onglets (plate, icônes seules, façon réseau social) ---------- */
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0;
+  position: fixed; left: 50%; bottom: 0;
+  width: min(470px, 100%); /* même largeur que le fil */
+  transform: translateX(-50%);
   z-index: 900;
   display: grid; grid-template-columns: repeat(4, 1fr);
   height: calc(var(--tabbar-h) + var(--bas));
   padding-bottom: var(--bas);
   background: var(--surface);
   border-top: 1px solid var(--separateur);
+}
+@media (min-width: 471px) {
+  .tabbar { border-left: 1px solid var(--separateur); border-right: 1px solid var(--separateur); }
 }
 .tab {
   position: relative;
@@ -165,7 +170,7 @@ main { position: fixed; inset: var(--appbar-h) 0 0 0; }
 
 /* ---------- Posts (bord à bord, format portrait) ---------- */
 .colonne-fil { max-width: 470px; padding: 0; background: var(--surface); min-height: 100%; }
-#vue-accueil { background: var(--surface); }
+#vue-accueil { background: var(--surface); scrollbar-gutter: stable both-edges; } /* fil centré comme la barre du bas */
 .feed { display: block; }
 .post {
   background: var(--surface);
