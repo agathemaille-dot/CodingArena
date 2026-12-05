@@ -113,8 +113,8 @@ function allerA(vue) {
   document.body.dataset.vue = vue;
   document.querySelectorAll(".vue").forEach((v) => v.classList.toggle("active", v.id === `vue-${vue}`));
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.vue === vue));
-  if (vue === "carte") setTimeout(() => carte.invalidateSize(), 60);
-  if (vue === "publier") setTimeout(() => miniCarte.invalidateSize(), 60);
+  if (vue === "carte") setTimeout(() => carte.resize(), 60);
+  if (vue === "publier") setTimeout(() => miniCarte.resize(), 60);
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => allerA(t.dataset.vue)));
 
@@ -252,32 +252,68 @@ document.getElementById("feed").addEventListener("click", async (e) => {
 // ============================================================
 //  CARTE
 // ============================================================
-const carte = L.map("map", { zoomControl: false }).setView(LILLE, 13);
-L.control.zoom({ position: "bottomright" }).addTo(carte);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-}).addTo(carte);
-const calque = L.layerGroup().addTo(carte);
-const marqueurs = new Map();
+// Carte vectorielle façon Google Maps : MapLibre + style OpenFreeMap (gratuit, sans clé)
+const STYLE_CARTE = "https://tiles.openfreemap.org/styles/liberty";
+const CENTRE = [LILLE[1], LILLE[0]]; // MapLibre attend [longitude, latitude]
+
+const carte = new maplibregl.Map({
+  container: "map",
+  style: STYLE_CARTE,
+  center: CENTRE,
+  zoom: 13,
+  attributionControl: { compact: true },
+});
+carte.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+const geoloc = new maplibregl.GeolocateControl({
+  positionOptions: { enableHighAccuracy: true },
+  trackUserLocation: true,
+  showUserLocation: true,
+});
+carte.addControl(geoloc, "bottom-right");
+carte.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+
+// Bouton 2D / 3D (incline la carte, comme Google Maps)
+class Bouton3D {
+  onAdd(map) {
+    this.conteneur = document.createElement("div");
+    this.conteneur.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    this.conteneur.innerHTML = '<button type="button" class="bouton-3d" title="Vue 3D">3D</button>';
+    const bouton = this.conteneur.querySelector("button");
+    bouton.onclick = () => {
+      const en3D = map.getPitch() < 10;
+      map.easeTo({ pitch: en3D ? 60 : 0, bearing: en3D ? -20 : 0, zoom: en3D ? Math.max(map.getZoom(), 16) : map.getZoom(), duration: 900 });
+      bouton.textContent = en3D ? "2D" : "3D";
+    };
+    return this.conteneur;
+  }
+  onRemove() { this.conteneur.remove(); }
+}
+carte.addControl(new Bouton3D(), "bottom-right");
+
+const marqueurs = new Map(); // id -> { marker, element }
 const filtres = { type: "tous", quand: "tout", frequence: "tout", categorie: "tout" };
 let selection = null;
 
-function icone(type, selectionne = false) {
-  return L.divIcon({
-    className: "",
-    html: `<div class="pin ${type} ${selectionne ? "selectionne" : ""}">${ICONES[type]}</div>`,
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
-  });
+// Épingle façon Google Maps (goutte colorée avec icône)
+function creerEpingle(type, titre = "") {
+  const conteneur = document.createElement("div");
+  conteneur.className = "marqueur";
+  conteneur.title = titre;
+  conteneur.innerHTML = `<div class="pin ${type}"><span>${ICONES[type]}</span></div>`;
+  return conteneur;
 }
 
 function centrerSur(lat, lng) {
   const mobile = window.innerWidth <= 760;
-  const zoom = Math.max(carte.getZoom(), 15);
-  const point = carte.project([lat, lng], zoom);
-  const decalage = mobile ? L.point(0, window.innerHeight * 0.22) : L.point(-10, 0);
-  carte.flyTo(carte.unproject(point.add(decalage), zoom), zoom, { duration: 0.6 });
+  carte.flyTo({
+    center: [lng, lat],
+    zoom: Math.max(carte.getZoom(), 15.5),
+    padding: mobile
+      ? { top: 20, bottom: window.innerHeight * 0.5, left: 20, right: 20 }
+      : { top: 40, bottom: 120, left: 400, right: 400 },
+    duration: 900,
+    essential: true,
+  });
 }
 
 function correspondQuand(l) {
@@ -308,14 +344,16 @@ function remplirCategories() {
 
 function afficherCarte() {
   const resultats = lieuxFiltres();
-  calque.clearLayers();
+  marqueurs.forEach(({ marker }) => marker.remove());
   marqueurs.clear();
   resultats.forEach((lieu) => {
-    const m = L.marker([lieu.lat, lieu.lng], { icon: icone(lieu.type, selection?.id === lieu.id) })
-      .addTo(calque)
-      .bindTooltip(lieu.nom, { direction: "top", offset: [0, -18] })
-      .on("click", () => ouvrirFiche(lieu));
-    marqueurs.set(lieu.id, m);
+    const element = creerEpingle(lieu.type, lieu.nom);
+    element.classList.toggle("selectionne", selection?.id === lieu.id);
+    element.addEventListener("click", (e) => { e.stopPropagation(); ouvrirFiche(lieu); });
+    const marker = new maplibregl.Marker({ element, anchor: "bottom" })
+      .setLngLat([lieu.lng, lieu.lat])
+      .addTo(carte);
+    marqueurs.set(lieu.id, { marker, element });
   });
 
   document.getElementById("count").textContent = `${resultats.length} lieu${resultats.length > 1 ? "x" : ""}`;
@@ -334,7 +372,7 @@ function afficherCarte() {
 
 function majSelection(ancien) {
   [ancien, selection].forEach((lieu) => {
-    if (lieu && marqueurs.has(lieu.id)) marqueurs.get(lieu.id).setIcon(icone(lieu.type, selection?.id === lieu.id));
+    if (lieu && marqueurs.has(lieu.id)) marqueurs.get(lieu.id).element.classList.toggle("selectionne", selection?.id === lieu.id);
   });
   document.querySelectorAll("#list li[data-id]").forEach((li) => {
     li.classList.toggle("selected", li.dataset.id === String(selection?.id));
@@ -414,41 +452,59 @@ document.getElementById("search-form").addEventListener("submit", async (e) => {
   if (!ville) return;
   try {
     const pos = await geocoder(ville);
-    if (pos) carte.flyTo(pos, 13, { duration: 0.8 });
+    if (pos) carte.flyTo({ center: [pos[1], pos[0]], zoom: 13, duration: 1200 });
     else toast(`Ville introuvable : ${ville}`);
   } catch { toast("Recherche indisponible pour le moment"); }
 });
 
+// Le bouton de la barre de recherche déclenche le point bleu « ma position »
 document.getElementById("locate-btn").addEventListener("click", () => {
   if (!navigator.geolocation) return toast("Géolocalisation indisponible");
-  navigator.geolocation.getCurrentPosition(
-    (pos) => carte.flyTo([pos.coords.latitude, pos.coords.longitude], 14, { duration: 0.8 }),
-    () => toast("Impossible de vous localiser"));
+  geoloc.trigger();
 });
+geoloc.on("error", () => toast("Impossible de vous localiser"));
 
 // ============================================================
 //  PUBLIER
 // ============================================================
-const miniCarte = L.map("mini-carte", { zoomControl: false, attributionControl: false }).setView(LILLE, 12);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(miniCarte);
-let positionPub = null;
+const miniCarte = new maplibregl.Map({
+  container: "mini-carte",
+  style: STYLE_CARTE,
+  center: CENTRE,
+  zoom: 12,
+  attributionControl: false,
+});
+miniCarte.addControl(new maplibregl.AttributionControl({ compact: true }));
+let positionPub = null;   // [lat, lng]
 let marqueurPub = null;
 let photoPub = null;
 
+const typePub = () => document.querySelector("#form-publier [name=type]").value;
+
 function placerPosition(latlng, centrer = false) {
   positionPub = latlng;
-  if (marqueurPub) marqueurPub.setLatLng(latlng);
-  else marqueurPub = L.marker(latlng, { icon: icone("caritatif") }).addTo(miniCarte);
-  marqueurPub.setIcon(icone(document.querySelector("#form-publier [name=type]").value));
-  if (centrer) miniCarte.flyTo(latlng, 15, { duration: 0.6 });
+  const lngLat = [latlng[1], latlng[0]];
+  if (!marqueurPub) {
+    // Épingle déplaçable, comme sur Google Maps
+    marqueurPub = new maplibregl.Marker({ element: creerEpingle(typePub()), anchor: "bottom", draggable: true })
+      .setLngLat(lngLat)
+      .addTo(miniCarte);
+    marqueurPub.on("dragend", () => {
+      const p = marqueurPub.getLngLat();
+      positionPub = [p.lat, p.lng];
+    });
+  } else {
+    marqueurPub.setLngLat(lngLat);
+  }
+  if (centrer) miniCarte.flyTo({ center: lngLat, zoom: 15.5, duration: 800 });
   const aide = document.getElementById("position-aide");
-  aide.textContent = "Position placée ✓";
+  aide.textContent = "Position placée ✓ (vous pouvez déplacer l'épingle)";
   aide.classList.add("ok");
 }
 
-miniCarte.on("click", (e) => placerPosition([e.latlng.lat, e.latlng.lng]));
+miniCarte.on("click", (e) => placerPosition([e.lngLat.lat, e.lngLat.lng]));
 document.querySelector("#form-publier [name=type]").addEventListener("change", (e) => {
-  if (marqueurPub) marqueurPub.setIcon(icone(e.target.value));
+  if (marqueurPub) marqueurPub.getElement().querySelector(".pin").className = `pin ${e.target.value}`;
 });
 
 document.getElementById("geocoder-btn").addEventListener("click", async () => {
