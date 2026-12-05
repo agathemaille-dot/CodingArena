@@ -746,3 +746,39 @@ main.contenu > [hidden] { display: none !important; }
   .heros-site { grid-template-rows: 1fr; }
   .heros-site .heros-photo { grid-row: 1; }
 }
+
+/* =========================================================
+   CORRECTIFS MOBILE
+   ========================================================= */
+@media (max-width: 760px) {
+  /* Carte : zoom en bas à droite, les filtres prennent toute la largeur en haut */
+  #carte .leaflet-top.leaflet-right { top: auto; bottom: 26px; }
+  .carte-filtres { right: 12px; }
+
+  /* Pourquoi s'engager : photos et blocs plus compacts */
+  .damier-photo { min-height: 200px; }
+  .damier-texte { padding: 22px 20px; gap: 8px; }
+  .damier-chiffre { font-size: 3.2rem; }
+  .damier-texte h2 { font-size: 1.3rem; }
+  .damier-texte p { font-size: .95rem; }
+  .engager-source { font-size: .72rem; }
+
+  /* Petits chiffres : on les fait glisser de côté au lieu de les empiler */
+  .grands-chiffres {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%;
+    overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    gap: 10px; margin: 24px -16px 0; padding: 0 16px 4px;
+  }
+  .grands-chiffres::-webkit-scrollbar { display: none; }
+  .grand-chiffre { scroll-snap-align: center; background: var(--fond); border-radius: 22px; padding: 18px 16px; }
+  .grand-chiffre + .grand-chiffre { border-top: 0; }
+  .grand-chiffre strong { font-size: 2.6rem; }
+
+  /* À la une : photo un peu moins haute */
+  .une-photo { min-height: 210px; }
+}
+@media (max-width: 520px) {
+  /* En chiffres : même hauteur pour une même valeur, même si le texte fait 3 lignes */
+  .chiffre { min-height: calc(var(--hauteur) * .85); padding: 16px; }
+  .chiffre span { font-size: .88rem; line-height: 1.25; }
+}
