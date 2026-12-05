@@ -6,7 +6,7 @@ Hackathon Vibe Coding Arena
 
 **Arène 2 · Tech for Good.** Une carte qui rassemble, dans chaque ville de France,
 les **événements solidaires** (collectes, maraudes, braderies, bénévolat…) et les
-**producteurs locaux** (marchés, fermes, AMAP…), ponctuels ou récurrents.
+**producteurs locaux** qui vendent directement à la ferme, ponctuels ou récurrents.
 
 **Problème :** ces informations sont éparpillées (Facebook, affiches, sites de mairie) :
 ceux qui veulent aider ou consommer local ne les trouvent pas.
@@ -15,10 +15,10 @@ ceux qui veulent aider ou consommer local ne les trouvent pas.
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | La page (barre de recherche, filtres, liste, carte, formulaire d'ajout) |
-| `style.css` | Le design |
-| `app.js` | La logique : carte Leaflet, filtres, fiches, ajout d'un lieu |
-| `data.js` | Les vrais événements solidaires et marchés de Lille (sources : lille.fr, Oazis) |
+| `index.html` | Les 4 onglets : Accueil (fil), Carte, Publier, Chat |
+| `style.css` | Le design (sobre façon Apple, palette de GestionFrigo) |
+| `app.js` | La logique : fil de posts, carte MapLibre, publication avec photo, chat et assistant |
+| `data.js` | Les vrais vrais événements solidaires et fermes en vente directe : Lille + 16 grandes villes (agendas des villes, Oazis, JeVeuxAider, Que Choisir) |
 
 Aucune installation : pas de Node.js, pas de build. La carte vient d'OpenStreetMap (gratuit, sans clé).
 
@@ -30,7 +30,7 @@ Aucune installation : pas de Node.js, pas de build. La carte vient d'OpenStreetM
 | Matthieu | `matthieu` | _à définir_     |
 | Axel     | `axel`     | _à définir_     |
 | Lucca    | `lucca`    | _à définir_     |
-| Martin   | `martin`   | _à définir_     |
+| Martin   | `martin`   | codeur backend     |
 
 ## Démarrer
 
@@ -133,3 +133,7 @@ Le site est 100 % statique : il se déploie tel quel sur **Vercel** (gratuit).
 3. **Deploy** → Vercel donne une URL publique du type `https://codingarena-xxx.vercel.app`.
 
 Chaque `push` sur la branche déployée met le site à jour automatiquement.
+
+##architecture du projet
+
+se référer à architecture.txt pour l'architecture du projet

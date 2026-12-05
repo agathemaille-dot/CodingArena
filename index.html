@@ -5,114 +5,179 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#f3f5f7" />
   <title>Près d'ici · Solidaire & Local</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="apple-touch-icon" href="logo.svg" />
 </head>
-<body>
-  <!-- Carte en plein écran, les panneaux flottent par-dessus -->
-  <div id="map"></div>
+<body data-vue="accueil">
 
-  <aside class="panel">
-    <div class="poignee" aria-hidden="true"></div>
-
-    <header class="brand">
+  <!-- ===== Barre du haut ===== -->
+  <header class="appbar">
+    <div class="appbar-marque">
       <div class="logo" aria-hidden="true">
         <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
       </div>
-      <div>
-        <h1>Près d'ici</h1>
-        <p>Où aider, où acheter local</p>
-      </div>
-    </header>
-
-    <form id="search-form" class="search" role="search">
-      <svg class="loupe" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
-      <input id="search-input" type="search" placeholder="Rechercher une ville" autocomplete="off" />
-      <button type="button" id="locate-btn" class="icone-btn" title="Me localiser" aria-label="Me localiser">
-        <svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.2 2.3L12.5 20 21 3Z"/></svg>
-      </button>
-    </form>
-
-    <div class="segmented" id="filter-type" role="tablist">
-      <button class="chip active" data-type="tous" role="tab">Tout</button>
-      <button class="chip" data-type="caritatif" role="tab">Solidaire</button>
-      <button class="chip" data-type="producteur" role="tab">Producteurs</button>
-      <span class="segmented-fond" aria-hidden="true"></span>
+      <h1 id="appbar-titre">Près d'ici</h1>
     </div>
+    <label class="appbar-ville" title="Choisir une ville">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
+      <select id="ville-select" aria-label="Ville"></select>
+    </label>
+  </header>
 
-    <div class="filtres">
-      <label class="pilule">
-        <span>Quand</span>
-        <select id="filter-quand">
-          <option value="tout">Tout</option>
-          <option value="aujourdhui">Aujourd'hui</option>
-          <option value="weekend">Ce week-end</option>
-        </select>
-      </label>
-      <label class="pilule">
-        <span>Fréquence</span>
-        <select id="filter-frequence">
-          <option value="tout">Tout</option>
-          <option value="ponctuel">Ponctuel</option>
-          <option value="recurrent">Récurrent</option>
-        </select>
-      </label>
-      <label class="pilule">
-        <span>Catégorie</span>
-        <select id="filter-categorie">
-          <option value="tout">Toutes</option>
-        </select>
-      </label>
-    </div>
-
-    <div class="list-header">
-      <span id="count">0 lieu</span>
-      <button id="add-btn" class="lien-btn">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>
-        Ajouter
-      </button>
-    </div>
-
-    <ul id="list" class="list"></ul>
-    <p class="source-note">Sources : lille.fr, Oazis, guides des marchés. Vérifiez auprès des organisateurs.</p>
-  </aside>
-
-  <article id="detail" class="detail hidden" aria-live="polite"></article>
-
-  <dialog id="add-dialog">
-    <form id="add-form" method="dialog">
-      <h2>Nouveau lieu</h2>
-      <p class="hint">Toucher ici, puis la carte, pour placer le point</p>
-      <div class="groupe">
-        <input name="nom" placeholder="Nom" required />
-        <select name="type">
-          <option value="caritatif">Événement solidaire</option>
-          <option value="producteur">Producteur local</option>
-        </select>
-        <input name="categorie" placeholder="Catégorie (Collecte, Marché, Ferme…)" required />
+  <main>
+    <!-- ===== Accueil : le fil ===== -->
+    <section id="vue-accueil" class="vue active" aria-label="Accueil">
+      <div class="colonne colonne-fil">
+        <div class="stories" id="stories"></div>
+        <div id="feed" class="feed"></div>
+        <p class="source-note">Événements réels (sites des villes, Oazis, associations) et fermes en vente directe (Que Choisir, sites des fermes). Vérifiez auprès des organisateurs.</p>
       </div>
-      <div class="groupe">
-        <select name="frequence">
-          <option value="ponctuel">Ponctuel</option>
-          <option value="recurrent">Récurrent</option>
-        </select>
-        <input name="date" type="date" aria-label="Date (si ponctuel)" />
-        <input name="horaires" placeholder="Horaires (Samedi 9h-13h)" />
-      </div>
-      <div class="groupe">
-        <input name="adresse" placeholder="Adresse" />
-        <textarea name="description" rows="3" placeholder="Description"></textarea>
-      </div>
-      <p class="coords">Position : <span id="add-coords">touche la carte</span></p>
-      <div class="dialog-actions">
-        <button value="cancel" formnovalidate class="secondaire">Annuler</button>
-        <button value="ok" class="primaire">Ajouter</button>
-      </div>
-    </form>
-  </dialog>
+    </section>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- ===== Carte ===== -->
+    <section id="vue-carte" class="vue" aria-label="Carte">
+      <div id="map"></div>
+
+      <aside class="panel">
+        <div class="poignee" aria-hidden="true"></div>
+        <form id="search-form" class="search" role="search">
+          <svg class="loupe" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.2 4.2-1.4 1.4-4.2-4.2A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+          <input id="search-input" type="search" placeholder="Rechercher une ville" autocomplete="off" />
+          <button type="button" id="locate-btn" class="icone-btn" title="Me localiser" aria-label="Me localiser">
+            <svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.2 2.3L12.5 20 21 3Z"/></svg>
+          </button>
+        </form>
+
+        <div class="segmented" id="filter-type" role="tablist">
+          <button class="chip active" data-type="tous" role="tab">Tout</button>
+          <button class="chip" data-type="caritatif" role="tab">Solidaire</button>
+          <button class="chip" data-type="producteur" role="tab">Producteurs</button>
+          <span class="segmented-fond" aria-hidden="true"></span>
+        </div>
+
+        <div class="filtres">
+          <label class="pilule"><span>Quand</span>
+            <select id="filter-quand">
+              <option value="tout">Tout</option>
+              <option value="aujourdhui">Aujourd'hui</option>
+              <option value="weekend">Ce week-end</option>
+            </select>
+          </label>
+          <label class="pilule"><span>Fréquence</span>
+            <select id="filter-frequence">
+              <option value="tout">Tout</option>
+              <option value="ponctuel">Ponctuel</option>
+              <option value="recurrent">Récurrent</option>
+            </select>
+          </label>
+          <label class="pilule"><span>Catégorie</span>
+            <select id="filter-categorie"><option value="tout">Toutes</option></select>
+          </label>
+        </div>
+
+        <div class="list-header"><span id="count">0 lieu</span></div>
+        <ul id="list" class="list"></ul>
+      </aside>
+
+      <article id="detail" class="detail hidden" aria-live="polite"></article>
+    </section>
+
+    <!-- ===== Publier ===== -->
+    <section id="vue-publier" class="vue" aria-label="Publier">
+      <div class="colonne">
+        <h2 class="titre-vue">Nouvelle publication</h2>
+        <form id="form-publier">
+          <label class="photo-zone" id="photo-zone">
+            <input type="file" id="photo-input" accept="image/*" hidden />
+            <img id="photo-apercu" alt="" hidden />
+            <span class="photo-invite">
+              <svg viewBox="0 0 24 24"><path d="M9 3h6l1.8 2H20a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3.2L9 3Zm3 4.5a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z"/></svg>
+              Ajouter une photo (affiche, stand, produits…)
+            </span>
+          </label>
+
+          <div class="groupe">
+            <input name="nom" placeholder="Titre de l'événement ou du lieu" required />
+            <select name="type">
+              <option value="caritatif">Événement solidaire</option>
+              <option value="producteur">Producteur local</option>
+            </select>
+            <input name="categorie" placeholder="Catégorie (Collecte, Vente à la ferme, Cueillette…)" required />
+          </div>
+          <div class="groupe">
+            <select name="frequence">
+              <option value="ponctuel">Ponctuel</option>
+              <option value="recurrent">Récurrent</option>
+            </select>
+            <input name="date" type="date" aria-label="Date" />
+            <input name="horaires" placeholder="Horaires (Samedi 9h - 13h)" />
+          </div>
+          <div class="groupe">
+            <input name="organisateur" placeholder="Organisateur (association, ferme…)" />
+            <textarea name="description" rows="3" placeholder="Description"></textarea>
+          </div>
+          <div class="groupe">
+            <div class="ligne-adresse">
+              <input name="adresse" placeholder="Adresse" />
+              <button type="button" id="geocoder-btn" class="lien-btn">Localiser</button>
+            </div>
+            <div id="mini-carte"></div>
+          </div>
+          <p class="aide" id="position-aide">Touchez la carte ou utilisez « Localiser » pour placer le point.</p>
+          <button type="submit" class="bouton-principal">Publier</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ===== Chat ===== -->
+    <section id="vue-chat" class="vue" aria-label="Messages">
+      <div class="colonne chat-liste" id="chat-liste"></div>
+      <div class="conversation hidden" id="conversation">
+        <header class="conv-entete">
+          <button class="icone-btn" id="conv-retour" aria-label="Retour">
+            <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7 1.4-1.4-5.6-5.6 5.6-5.6L15 5Z"/></svg>
+          </button>
+          <div class="avatar" id="conv-avatar"></div>
+          <div class="conv-titre"><strong id="conv-nom"></strong><span id="conv-sous"></span></div>
+        </header>
+        <div class="messages" id="messages"></div>
+        <form class="composer" id="composer">
+          <input id="composer-input" placeholder="Message…" autocomplete="off" />
+          <button type="submit" class="envoyer" aria-label="Envoyer">
+            <svg viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5v6.6l12 1.9-12 1.9v6.6Z"/></svg>
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== Barre d'onglets ===== -->
+  <nav class="tabbar" aria-label="Navigation">
+    <button class="tab active" data-vue="accueil" aria-label="Accueil">
+      <svg viewBox="0 0 24 24"><path d="M12 3 3 10v11h6v-6h6v6h6V10l-9-7Zm7 16h-2v-6H7v6H5v-8l7-5.4 7 5.4v8Z"/></svg>
+      <span>Accueil</span>
+    </button>
+    <button class="tab" data-vue="carte" aria-label="Carte">
+      <svg viewBox="0 0 24 24"><path d="m15 4-6-2-6 2v18l6-2 6 2 6-2V2l-6 2Zm-5 .3 4 1.4v13.9l-4-1.4V4.3ZM5 5.4l3-1v13.9l-3 1V5.4Zm14 13.2-3 1V5.7l3-1v13.9Z"/></svg>
+      <span>Carte</span>
+    </button>
+    <button class="tab tab-publier" data-vue="publier" aria-label="Publier">
+      <span class="plus"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg></span>
+      <span>Publier</span>
+    </button>
+    <button class="tab" data-vue="chat" aria-label="Messages">
+      <svg viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-5 4V5a1 1 0 0 1 1-1Zm1 2v10.9L7.3 15H19V6H5Z"/></svg>
+      <span>Chat</span>
+    </button>
+  </nav>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="data.js"></script>
+  <script src="photos.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
