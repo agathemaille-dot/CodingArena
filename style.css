@@ -715,3 +715,9 @@ html { scroll-behavior: smooth; }
 [data-anim="barre"]:not(.vu) > * { opacity: 0; transform: translateY(16px); }
 #app [data-anim="barre"].sans-transition, #app [data-anim="barre"].sans-transition > * { transition: none; }
 @media (prefers-reduced-motion: reduce) { [data-anim="barre"] > * { opacity: 1 !important; transform: none !important; } }
+
+/* Tous les grands panneaux en beige (plus de fond blanc) */
+:root { --panneau: #f3e6cf; }
+#vue-engager, #vue-calendrier, #vue-carte, #vue-chiffres, #vue-profil { background: var(--panneau); }
+.jours { background: var(--panneau); }
+@media (min-width: 900px) { .jours { background: var(--fond); } }
