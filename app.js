@@ -77,7 +77,7 @@ const evenementsVisibles = () =>
    1. QCM D'ACCUEIL
    ========================================================= */
 const QUESTIONS = [
-  { cle: "prenom", titre: "Bienvenue ! Comment vous appelez-vous ?", aide: "Pour créer votre profil sur cet appareil. Aucun mot de passe, aucune donnée envoyée." },
+  { cle: "prenom", titre: "Votre prénom", aide: "Il reste sur cet appareil : pas de compte, pas de mot de passe." },
   { cle: "themes", titre: "Quelles thématiques vous attirent ?", aide: "Choisissez-en une ou plusieurs.", options: THEMES },
   { cle: "types", titre: "Quel type d'engagement ?", aide: "Une fois de temps en temps, ou chaque semaine ?", options: TYPES },
   { cle: "budgets", titre: "Quel budget ?", aide: "Beaucoup d'événements sont gratuits.", options: BUDGETS },
@@ -103,6 +103,7 @@ function afficherQCM() {
   $("#qcm-compteur").textContent = accueil ? "" : n < QUESTIONS.length ? `${n + 1} sur ${QUESTIONS.length}` : "Vérification";
   $("#qcm-barre").style.width = `${(Math.max(n, 0) / (total - 1)) * 100}%`;
   $("#qcm-precedent").style.visibility = n <= 0 ? "hidden" : "visible";
+  $("#qcm-precedent").textContent = "Précédent";
   const zone = $("#qcm-contenu");
   const anim = sens > 0 ? "glisse-avant" : "glisse-arriere";
 
@@ -110,16 +111,15 @@ function afficherQCM() {
     const nb = EVENEMENTS.filter((e) => e.date >= aujourdhuiISO()).length;
     zone.innerHTML = `<div class="bienvenue ${anim}">
       <img src="logo.svg" alt="" class="bienvenue-logo" width="72" height="72" />
-      <h1>Donnez de votre temps,<br />près de chez vous.</h1>
-      <p>${APP_NAME} rassemble les événements associatifs de Lille et de la métropole.
-        Répondez à 4 questions, on vous montre ceux qui vous ressemblent.</p>
+      <h1>Les événements associatifs<br />de Lille et de la métropole</h1>
+      <p>Quatre questions pour trouver ceux qui vous correspondent.</p>
       <ul class="bienvenue-points">
-        <li><i data-lucide="calendar-days"></i> ${nb} événements à venir, vérifiés</li>
-        <li><i data-lucide="map"></i> Sur une carte de la métropole</li>
-        <li><i data-lucide="lock"></i> Sans compte, tout reste sur votre appareil</li>
+        <li><strong>${nb}</strong> événements à venir</li>
+        <li>Calendrier et carte de la métropole</li>
+        <li>Sans compte : vos choix restent sur cet appareil</li>
       </ul>
     </div>`;
-    $("#qcm-suivant").innerHTML = `Commencer <i data-lucide="arrow-right"></i>`;
+    $("#qcm-suivant").textContent = "Commencer";
   } else if (n < QUESTIONS.length) {
     const q = QUESTIONS[n];
     if (q.cle === "prenom") {
@@ -136,7 +136,6 @@ function afficherQCM() {
         <h2>${q.titre}</h2><p class="aide">${q.aide}</p>
         <div class="options">${q.options.map((o) => `
           <button type="button" class="option" data-valeur="${o.id}" aria-pressed="${qcm.filtres[q.cle].includes(o.id)}">
-            <span class="pastille"><i data-lucide="${o.icone}"></i></span>
             <span class="option-texte">${o.label}${o.detail ? `<small>${o.detail}</small>` : ""}</span>
             <span class="coche"><i data-lucide="check"></i></span>
           </button>`).join("")}
@@ -149,7 +148,7 @@ function afficherQCM() {
         majSuivant();
       }));
     }
-    $("#qcm-suivant").innerHTML = `Suivant <i data-lucide="arrow-right"></i>`;
+    $("#qcm-suivant").textContent = "Suivant";
   } else {
     // Étape de validation obligatoire : récapitulatif à cases à cocher
     zone.innerHTML = `<div class="${anim}">
@@ -159,7 +158,7 @@ function afficherQCM() {
       <p id="recap-erreur" class="message-erreur" hidden></p>
     </div>`;
     brancherCases(zone, qcm.filtres, majSuivant);
-    $("#qcm-suivant").innerHTML = `Valider et découvrir <i data-lucide="check"></i>`;
+    $("#qcm-suivant").textContent = "Valider";
   }
   icones();
   majSuivant();
@@ -192,7 +191,7 @@ function suivant() {
   $("#onboarding").hidden = true;
   $("#app").hidden = false;
   allerA("calendrier");
-  toast(`Bienvenue ${etat.profil.prenom} !`);
+  toast("Filtres enregistrés");
 }
 $("#qcm-suivant").addEventListener("click", suivant);
 $("#qcm-precedent").addEventListener("click", () => { if (qcm.etape > 0) { sens = -1; qcm.etape--; afficherQCM(); } });
@@ -208,7 +207,7 @@ const GROUPES = [
 function casesFiltres(filtres, prefixe) {
   return GROUPES.map((g) => `
     <div class="recap-groupe">
-      <h3><i data-lucide="${g.icone}"></i> ${NOMS_FILTRES[g.cle]}</h3>
+      <h3>${NOMS_FILTRES[g.cle]}</h3>
       <div class="cases">${g.options.map((o) => `
         <label class="case"><input type="checkbox" data-groupe="${g.cle}" value="${o.id}" ${filtres[g.cle].includes(o.id) ? "checked" : ""} id="${prefixe}-${g.cle}-${o.id}" /> ${o.label}</label>`).join("")}
       </div>
@@ -335,9 +334,9 @@ function afficherCalendrier() {
         </div>
       </section>`;
   }).join("") : `
-    <div class="vide"><i data-lucide="calendar-x"></i>
+    <div class="vide">
       <p>Aucun événement à venir ne correspond à vos filtres.</p>
-      <button type="button" class="bouton bouton-secondaire" data-aller="profil"><i data-lucide="sliders-horizontal"></i> Modifier mes filtres</button>
+      <button type="button" class="bouton bouton-secondaire" data-aller="profil">Modifier mes filtres</button>
     </div>`;
   icones();
 }
@@ -391,7 +390,7 @@ function afficherCarte(recadrer = true) {
       <span class="point" style="background:${t.couleur}"></span>${t.label}</button>`).join("")}` : "";
 
   if (typeof L === "undefined") {
-    $("#carte").innerHTML = `<div class="vide"><i data-lucide="wifi-off"></i><p>La carte n'a pas pu se charger (connexion Internet nécessaire).</p></div>`;
+    $("#carte").innerHTML = `<div class="vide"><p>La carte n'a pas pu se charger (connexion Internet nécessaire).</p></div>`;
     icones();
     return;
   }
@@ -490,7 +489,7 @@ function ouvrirFiche(id) {
       <li><i data-lucide="ticket"></i><span>${prixTexte(ev.prix)}</span></li>
     </ul>
     <div class="modale-actions">
-      ${ev.lien ? `<a class="bouton bouton-principal" href="${echapper(ev.lien)}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> S'inscrire / Voir sur le site officiel</a>` : ""}
+      ${ev.lien ? `<a class="bouton bouton-principal" href="${echapper(ev.lien)}" target="_blank" rel="noopener noreferrer">S'inscrire sur le site officiel</a>` : ""}
       <button type="button" class="bouton bouton-secondaire" id="bouton-favori" aria-pressed="${favori}">
         <i data-lucide="heart" ${favori ? 'fill="currentColor"' : ""} style="color:var(--accent)"></i> ${favori ? "Retirer des favoris" : "Ajouter aux favoris"}
       </button>
@@ -517,13 +516,14 @@ function basculerFavori(id) {
   const ajoute = !etat.favoris.includes(id);
   etat.favoris = ajoute ? [...etat.favoris, id] : etat.favoris.filter((x) => x !== id);
   sauver();
-  toast(ajoute ? "Ajouté aux favoris ♥" : "Retiré des favoris");
+  toast(ajoute ? "Ajouté aux favoris" : "Retiré des favoris");
 }
 
 /* =========================================================
    6. ONGLET PROFIL & PARAMÈTRES
    ========================================================= */
 let confirmerDeconnexion = false;
+const nbAVenir = () => { const n = evenementsVisibles().length; return `${n} événement${n > 1 ? "s" : ""} à venir pour vous`; };
 function afficherProfil() {
   const p = etat.profil;
   const favoris = etat.favoris.map(trouverEvenement).filter(Boolean)
@@ -534,26 +534,25 @@ function afficherProfil() {
     <div class="carte-blanche profil-tete">
       <span class="avatar">${echapper(initiales) || '<i data-lucide="user-round"></i>'}</span>
       <div><h2 style="margin:0">${echapper(p.prenom) || "Mon profil"}</h2>
-        <p class="sous-titre">${evenementsVisibles().length} événements à venir pour vous</p></div>
+        <p class="sous-titre">${nbAVenir()}</p></div>
     </div>
 
     <button type="button" class="bandeau-orga" id="aller-orga">
-      <span class="icone-rond"><i data-lucide="megaphone"></i></span>
-      <span><strong>Passer en Espace Association / Organisateur</strong>
+      <span><strong>Espace association</strong>
         <span>${etat.abonnement ? "Abonnement actif : publiez un événement" : "Publiez vos événements sur " + APP_NAME}</span></span>
       <i data-lucide="chevron-right" style="margin-left:auto"></i>
     </button>
 
     <section class="carte-blanche">
-      <h2><i data-lucide="sliders-horizontal"></i> Mes filtres</h2>
+      <h2>Mes filtres</h2>
       <div id="profil-filtres">${casesFiltres(etat.filtres, "profil")}</div>
       <div class="ligne-actions">
-        <button type="button" class="bouton bouton-secondaire" id="relancer-qcm"><i data-lucide="rotate-ccw"></i> Relancer le questionnaire</button>
+        <button type="button" class="bouton bouton-secondaire" id="relancer-qcm">Relancer le questionnaire</button>
       </div>
     </section>
 
     <section class="carte-blanche">
-      <h2><i data-lucide="heart"></i> Mes favoris</h2>
+      <h2>Mes favoris</h2>
       ${favoris.length ? favoris.map((ev) => `
         <div class="favori-ligne">
           <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
@@ -565,7 +564,7 @@ function afficherProfil() {
     </section>
 
     <section class="carte-blanche">
-      <h2><i data-lucide="settings"></i> Paramètres</h2>
+      <h2>Paramètres</h2>
       <div class="parametre"><label for="param-prenom">Prénom</label><input type="text" id="param-prenom" maxlength="30" value="${echapper(p.prenom)}" /></div>
       <div class="parametre"><label for="param-rappels">Afficher les événements passés dans mes favoris</label><input type="checkbox" class="interrupteur" id="param-rappels" ${p.rappels ? "checked" : ""} /></div>
       <div class="parametre"><span>Compte</span><span class="sous-titre" style="margin:0">Enregistré sur cet appareil uniquement</span></div>
@@ -574,16 +573,16 @@ function afficherProfil() {
           <p style="margin:0 0 10px;font-weight:600">Se déconnecter efface votre profil, vos filtres, vos favoris et vos événements ajoutés sur cet appareil.</p>
           <div class="ligne-actions" style="margin:0">
             <button type="button" class="bouton bouton-secondaire" id="annuler-deco">Annuler</button>
-            <button type="button" class="bouton bouton-principal" id="confirmer-deco"><i data-lucide="log-out"></i> Oui, me déconnecter</button>
+            <button type="button" class="bouton bouton-principal" id="confirmer-deco">Oui, me déconnecter</button>
           </div>
         </div>` : `
-        <div class="ligne-actions"><button type="button" class="bouton bouton-secondaire" id="deconnexion"><i data-lucide="log-out"></i> Se déconnecter</button></div>`}
+        <div class="ligne-actions"><button type="button" class="bouton bouton-secondaire" id="deconnexion">Se déconnecter</button></div>`}
     </section>`;
 
   // Favoris passés masqués si le paramètre est décoché
   if (!p.rappels) $("#profil-contenu").querySelectorAll(".favori-ligne").forEach((l) => { if (l.textContent.includes("· passé")) l.hidden = true; });
 
-  brancherCases($("#profil-filtres"), etat.filtres, () => { sauver(); joursDeplies.clear(); $(".profil-tete .sous-titre").textContent = `${evenementsVisibles().length} événements à venir pour vous`; });
+  brancherCases($("#profil-filtres"), etat.filtres, () => { sauver(); joursDeplies.clear(); $(".profil-tete .sous-titre").textContent = `${nbAVenir()}`; });
   $("#relancer-qcm").addEventListener("click", () => ouvrirQCM(true));
   $("#aller-orga").addEventListener("click", () => allerA("organisateur"));
   const champPrenom = $("#param-prenom");
@@ -631,7 +630,7 @@ function afficherOrganisateur() {
   if (!etat.abonnement) {
     zone.innerHTML = `
       <section class="carte-blanche">
-        <h2><i data-lucide="badge-check"></i> Abonnement association</h2>
+        <h2>Abonnement association</h2>
         <p style="margin:0">Pour publier, les associations soutiennent le site par un petit abonnement, à prix coûtant (modèle non lucratif).</p>
         <div class="formules">${Object.entries(FORMULES).map(([id, f]) => `
           <button type="button" class="formule" data-formule="${id}" aria-pressed="${formuleChoisie === id}">
@@ -640,8 +639,8 @@ function afficherOrganisateur() {
             <span class="sous-titre">${f.detail}</span>
           </button>`).join("")}
         </div>
-        <p><span class="badge-demo"><i data-lucide="info"></i> Démonstration : aucun paiement réel, aucune carte demandée</span></p>
-        <button type="button" class="bouton bouton-principal bouton-large" id="payer"><i data-lucide="credit-card"></i> Simuler le paiement (démo)</button>
+        <p><span class="badge-demo">Démonstration : aucun paiement réel, aucune carte demandée</span></p>
+        <button type="button" class="bouton bouton-principal bouton-large" id="payer">Simuler le paiement (démonstration)</button>
       </section>`;
     zone.querySelectorAll("[data-formule]").forEach((b) => b.addEventListener("click", () => { formuleChoisie = b.dataset.formule; afficherOrganisateur(); }));
     $("#payer").addEventListener("click", () => {
@@ -652,7 +651,7 @@ function afficherOrganisateur() {
       setTimeout(() => {
         etat.abonnement = { formule: formuleChoisie, depuis: aujourdhuiISO() };
         sauver();
-        toast("Abonnement activé (démo) ✓");
+        toast("Abonnement activé (démonstration)");
         afficherOrganisateur();
       }, 1200);
     });
@@ -665,12 +664,12 @@ function afficherOrganisateur() {
   const miens = etat.evenementsAjoutes.slice().sort((x, y) => x.date.localeCompare(y.date));
   zone.innerHTML = `
     <section class="carte-blanche">
-      <h2><i data-lucide="badge-check" class="ok"></i> Abonnement ${f.label.toLowerCase()} actif</h2>
+      <h2>Abonnement ${f.label.toLowerCase()} actif</h2>
       <p class="sous-titre" style="margin:0">${f.prix} ${f.unite} · depuis le ${formaterDate(etat.abonnement.depuis, { day: "numeric", month: "long", year: "numeric" })} · démonstration</p>
     </section>
 
     <section class="carte-blanche">
-      <h2><i data-lucide="calendar-plus"></i> Ajouter un événement</h2>
+      <h2>Ajouter un événement</h2>
       <form id="form-evenement" class="formulaire" novalidate>
         <label>Titre de l'événement<input name="titre" required maxlength="80" value="${echapper(b.titre)}" placeholder="Ex. Collecte de jouets de Noël" /></label>
         <label>Nom de l'association<input name="asso" required maxlength="80" value="${echapper(b.asso)}" /></label>
@@ -704,12 +703,12 @@ function afficherOrganisateur() {
           <div class="cases">${TYPES.map((t) => `<label class="case"><input type="radio" name="type" value="${t.id}" ${b.type === t.id ? "checked" : ""} /> ${t.label}</label>`).join("")}</div>
         </fieldset>
         <div id="verification"></div>
-        <button type="submit" class="bouton bouton-principal bouton-large" id="publier"><i data-lucide="shield-check"></i> Vérifier et publier</button>
+        <button type="submit" class="bouton bouton-principal bouton-large" id="publier">Vérifier et publier</button>
       </form>
     </section>
 
     ${miens.length ? `<section class="carte-blanche">
-      <h2><i data-lucide="list"></i> Mes événements publiés</h2>
+      <h2>Mes événements publiés</h2>
       ${miens.map((ev) => `
         <div class="favori-ligne">
           <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
@@ -772,7 +771,7 @@ function verifierEtPublier(form) {
   setTimeout(() => {
     const tousOk = controles.every((c) => c.ok);
     zone.innerHTML = `<div class="verification">
-      <strong class="${tousOk ? "ok" : "ko"}">${tousOk ? "Vérifié ✓" : "À corriger avant publication"}</strong>
+      <strong class="${tousOk ? "ok" : "ko"}">${tousOk ? "Vérification réussie" : "À corriger avant publication"}</strong>
       <ul>${controles.map((c) => `<li class="${c.ok ? "ok" : "ko"}"><i data-lucide="${c.ok ? "circle-check" : "circle-x"}"></i> ${echapper(c.texte)}</li>`).join("")}</ul>
       ${tousOk ? `<p class="sous-titre" style="margin:8px 0 0">Pensez à vérifier que la date figure bien sur la page de votre lien.</p>` : ""}
     </div>`;
@@ -794,7 +793,7 @@ function verifierEtPublier(form) {
       sauver();
       brouillon = null;
       const visible = correspond(ev);
-      toast(visible ? "Événement publié : il apparaît dans le Calendrier et sur la Carte" : "Publié ! (hors de vos propres filtres)");
+      toast(visible ? "Événement publié : il apparaît dans le Calendrier et sur la Carte" : "Événement publié (il ne correspond pas à vos propres filtres)");
       afficherOrganisateur();
     }, 900);
   }, 1100);

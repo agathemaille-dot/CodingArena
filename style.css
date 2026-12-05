@@ -82,13 +82,13 @@ svg.lucide { width: 20px; height: 20px; flex-shrink: 0; stroke-width: 1.9; }
 .onboarding.est-accueil #qcm-precedent { display: none; }
 .onboarding.est-accueil #qcm-suivant { width: 100%; padding: 15px; font-size: 1.05rem; }
 .bienvenue { text-align: center; padding: 8px 0 0; }
-.bienvenue-logo { border-radius: 18px; box-shadow: 0 8px 24px rgba(196, 85, 58, .25); }
-.bienvenue h1 { font-size: clamp(1.9rem, 6vw, 2.6rem); font-weight: 700; margin: 24px 0 12px; letter-spacing: -0.035em; }
+.bienvenue-logo { border-radius: 16px; }
+.bienvenue h1 { font-size: clamp(1.7rem, 5.5vw, 2.3rem); font-weight: 700; margin: 24px 0 12px; letter-spacing: -0.035em; }
 .bienvenue p { color: var(--texte-doux); font-size: 1.08rem; max-width: 440px; margin: 0 auto; }
 .bienvenue-points { list-style: none; padding: 0; margin: 28px auto 0; display: grid; gap: 2px; max-width: 360px; text-align: left; background: var(--fond); border-radius: 16px; overflow: hidden; }
-.bienvenue-points li { display: flex; align-items: center; gap: 12px; padding: 13px 16px; background: var(--surface); margin: 0; font-weight: 500; }
+.bienvenue-points li { display: block; padding: 13px 16px; background: var(--surface); margin: 0; font-weight: 500; }
 .bienvenue-points li + li { border-top: 1px solid var(--separateur); }
-.bienvenue-points svg.lucide { color: var(--accent); }
+.bienvenue-points strong { color: var(--accent); }
 
 /* Transitions entre questions */
 .glisse-avant { animation: glisseAvant .45s var(--courbe) both; }
@@ -299,7 +299,7 @@ svg.lucide { width: 20px; height: 20px; flex-shrink: 0; stroke-width: 1.9; }
 .carte-blanche h2 { font-size: 1.1rem; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .carte-blanche h2 svg.lucide { color: var(--accent); }
 .profil-tete { display: flex; align-items: center; gap: 16px; }
-.avatar { width: 64px; height: 64px; border-radius: 50%; background: linear-gradient(180deg, #d86e52, var(--accent)); color: #fff; font-weight: 600; font-size: 1.5rem; display: grid; place-items: center; flex-shrink: 0; }
+.avatar { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 600; font-size: 1.5rem; display: grid; place-items: center; flex-shrink: 0; }
 .ligne-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .favori-ligne { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--separateur); }
 .favori-ligne:last-child { border-bottom: 0; }
