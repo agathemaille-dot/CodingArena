@@ -842,3 +842,29 @@ main.contenu > [hidden] { display: none !important; }
   .damier, .grands-chiffres { scroll-padding: 0 16px; }
   .damier-ligne, .grand-chiffre { scroll-snap-align: start; }
 }
+
+/* =========================================================
+   SOURCES : bouton « i » entouré à côté du chiffre, bulle au survol / au toucher
+   ========================================================= */
+.chiffre-ligne { position: relative; display: flex; align-items: flex-start; gap: 8px; }
+.grand-chiffre .chiffre-ligne { justify-content: center; width: 100%; }
+.info-source { display: inline-flex; }
+.info-bouton {
+  width: 30px; height: 30px; margin-top: 4px; border: 0; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; background: transparent; color: var(--accent); opacity: .7; cursor: pointer;
+  transition: opacity .2s, background .2s;
+}
+.info-bouton svg.lucide { width: 20px; height: 20px; }
+.info-bouton:hover, .info-source.ouvert .info-bouton, .info-bouton:focus-visible { opacity: 1; background: rgba(74, 42, 20, .08); }
+.info-bulle {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; max-width: 340px;
+  background: var(--accent); color: var(--beurre); border-radius: 14px; padding: 12px 14px;
+  font-size: .8rem; line-height: 1.4; text-align: left; font-weight: 500;
+  opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .18s, transform .18s, visibility .18s;
+}
+.grand-chiffre .info-bulle { margin: 0 auto; }
+.info-bulle a { display: inline-block; margin-top: 6px; color: var(--jaune); text-decoration: underline; text-underline-offset: 2px; }
+.info-source.ouvert .info-bulle { opacity: 1; visibility: visible; transform: none; }
+@media (hover: hover) {
+  .info-source:hover .info-bulle, .info-source:focus-within .info-bulle { opacity: 1; visibility: visible; transform: none; }
+}

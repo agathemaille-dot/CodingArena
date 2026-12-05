@@ -815,7 +815,34 @@ const ENGAGER_CHIFFRES = [
   { chiffre: "72 %", texte: "y associent la convivialité : on s'engage aussi pour rencontrer du monde", source: "orva" },
   { chiffre: "55 %", texte: "des associations jugent que mieux se faire connaître est le levier le plus efficace pour trouver des bénévoles", source: "orva" },
 ];
-const lienSource = (cle) => `<a class="engager-source" href="${SOURCES[cle].lien}" target="_blank" rel="noopener noreferrer">Source : ${echapper(SOURCES[cle].nom)}</a>`;
+// Petit bouton « i » entouré à côté d'un chiffre : la source s'affiche dans une bulle au survol ou au toucher
+let numeroSource = 0;
+const infoSource = (cle) => {
+  const id = `source-${++numeroSource}`;
+  return `<span class="info-source">
+    <button type="button" class="info-bouton" aria-label="Voir la source" aria-expanded="false" aria-controls="${id}"><i data-lucide="info"></i></button>
+    <span class="info-bulle" id="${id}" role="tooltip">Source : ${echapper(SOURCES[cle].nom)}
+      <a href="${SOURCES[cle].lien}" target="_blank" rel="noopener noreferrer">Voir le document</a></span>
+  </span>`;
+};
+// Au toucher (téléphone) : ouvre ou ferme la bulle ; un toucher ailleurs la ferme
+function fermerBulles(sauf) {
+  document.querySelectorAll(".info-source.ouvert").forEach((el) => {
+    if (el === sauf) return;
+    el.classList.remove("ouvert");
+    el.querySelector(".info-bouton").setAttribute("aria-expanded", "false");
+  });
+}
+document.addEventListener("click", (e) => {
+  const bouton = e.target.closest(".info-bouton");
+  if (!bouton) { if (!e.target.closest(".info-bulle")) fermerBulles(); return; }
+  const info = bouton.parentNode;
+  const ouvert = !info.classList.contains("ouvert");
+  fermerBulles(info);
+  info.classList.toggle("ouvert", ouvert);
+  bouton.setAttribute("aria-expanded", ouvert);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermerBulles(); });
 
 function afficherEngager() {
   $("#vue-engager").innerHTML = `
@@ -830,16 +857,16 @@ function afficherEngager() {
           <figcaption>${echapper(b.photo.legende)} · Photo : ${echapper(b.photo.credit)}</figcaption>
         </figure>`;
       const texte = `<div class="damier-texte damier-${i % 2 ? "jaune" : "beurre"}">
-          <strong class="damier-chiffre">${b.chiffre}</strong>
+          <div class="chiffre-ligne"><strong class="damier-chiffre">${b.chiffre}</strong>${infoSource(b.source)}</div>
           <h2>${b.titre}</h2>
           <p>${b.texte}</p>
-          ${lienSource(b.source)}
         </div>`;
       return `<div class="damier-ligne${i % 2 ? " inverse" : ""}">${photo}${texte}</div>`;
     }).join("")}</div>
     <div class="grands-chiffres">${ENGAGER_CHIFFRES.map((c) => `
-      <div class="grand-chiffre"><strong>${c.chiffre}</strong><p>${c.texte}</p>${lienSource(c.source)}</div>`).join("")}
+      <div class="grand-chiffre"><div class="chiffre-ligne"><strong>${c.chiffre}</strong>${infoSource(c.source)}</div><p>${c.texte}</p></div>`).join("")}
     </div>`;
+  icones();
 }
 
 // En chiffres : blocs de hauteurs différentes
