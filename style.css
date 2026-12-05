@@ -1,23 +1,30 @@
+/* Polices : gros titres (Bricolage Grotesque) et texte courant (Inter), gratuites via Google Fonts */
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap");
+
 /* =========================================================
-   LilleAsso : charte graphique (sobre, façon Apple) et mise en page responsive
-   Modifier les couleurs ici, tout le site suit.
+   LilleAsso : charte graphique marron et jaune (blocs en aplats, gros titres)
+   et mise en page responsive. Modifier les couleurs ici, tout le site suit.
    ========================================================= */
 :root {
-  --accent: #c4553a;            /* terracotta : la seule couleur d'accent */
-  --accent-fonce: #a8452d;
-  --accent-doux: #fbeee9;
-  --fond: #f5f5f7;
+  --accent: #4a2511;            /* marron foncé : texte fort, boutons */
+  --accent-fonce: #2e1609;
+  --accent-doux: #fff3c4;       /* jaune pâle : éléments sélectionnés */
+  --jaune: #ffe27a;             /* jaune vif : blocs forts */
+  --beurre: #fff6d1;            /* jaune beurre : grands blocs */
+  --latte: #ecdcc6;             /* beige latte : blocs secondaires */
+  --fond: #fbf4e6;
   --surface: #ffffff;
-  --texte: #1d1d1f;
-  --texte-doux: #6e6e73;
-  --texte-leger: #86868b;
-  --separateur: rgba(0, 0, 0, 0.08);
-  --remplissage: rgba(118, 118, 128, 0.12);
-  --vert: #248a3d;
-  --rouge: #d70015;
-  --ombre: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.04);
-  --ombre-haute: 0 12px 40px rgba(0, 0, 0, 0.12);
-  --rayon: 18px;
+  --texte: #2e1609;
+  --texte-doux: #6e5747;
+  --texte-leger: #9a8574;
+  --separateur: rgba(74, 37, 17, 0.1);
+  --remplissage: rgba(74, 37, 17, 0.07);
+  --vert: #2f7a3e;
+  --rouge: #b3261e;
+  --ombre: none;
+  --ombre-haute: 0 16px 40px rgba(46, 22, 9, 0.18);
+  --titres: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
+  --rayon: 26px;
   --menu-large: 248px;
   --menu-etroit: 76px;
   --barre-bas: 64px;
@@ -27,7 +34,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   background: var(--fond);
   color: var(--texte);
   line-height: 1.47;
@@ -38,6 +45,7 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3 { margin: 0; line-height: 1.15; letter-spacing: -0.025em; }
+h1, h2 { font-family: var(--titres); font-weight: 800; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 svg.lucide { width: 20px; height: 20px; flex-shrink: 0; stroke-width: 1.9; }
@@ -391,3 +399,106 @@ svg.lucide { width: 20px; height: 20px; flex-shrink: 0; stroke-width: 1.9; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* =========================================================
+   THÈME MARRON & JAUNE : aplats, gros arrondis, gros titres
+   (placé en fin de fichier : remplace les réglages plus haut)
+   ========================================================= */
+.vue-entete h1 { font-size: clamp(2.4rem, 7vw, 3.4rem); letter-spacing: -0.04em; line-height: .95; }
+.carte-blanche, .jour-liste, .vide, .bandeau-orga, .onboarding-boite { box-shadow: none; }
+.carte-blanche { border-radius: var(--rayon); }
+.carte-blanche h2 { font-size: 1.3rem; }
+.bouton { font-weight: 700; }
+.bouton-principal { background: var(--accent); color: var(--jaune); }
+.bouton-principal:hover:not(:disabled) { background: var(--accent-fonce); }
+.bouton-secondaire { background: var(--latte); color: var(--accent); }
+.bouton-secondaire:hover:not(:disabled) { background: #e3cfb4; }
+
+/* Barres et menus : aplats chauds au lieu du verre dépoli */
+.barre-bas { background: var(--fond); backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 1.5px solid var(--separateur); }
+.barre-bas .nav-lien.actif { color: var(--accent); font-weight: 700; }
+@media (min-width: 900px) {
+  .tiroir { background: var(--beurre); backdrop-filter: none; -webkit-backdrop-filter: none; border-right: 0; }
+  .tiroir .nav-lien svg.lucide { color: var(--accent); }
+  .tiroir .nav-lien.actif { background: var(--jaune); }
+  .tiroir .nav-lien:hover { background: rgba(74, 37, 17, 0.06); }
+}
+.jours { background: var(--fond); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.jour-puce { box-shadow: none; background: var(--surface); }
+.jour-puce[aria-pressed="true"] { background: var(--accent); color: var(--jaune); }
+.jour-puce[aria-pressed="true"] .jour-points i { background: var(--jaune); }
+.jour-titre { font-family: var(--titres); font-size: 1.5rem; }
+.evenement-heure { color: #9a5b1c; }
+.puce { box-shadow: none; background: var(--surface); }
+.puce.active { background: var(--accent); color: var(--jaune); }
+.etiquette { background: var(--fond); }
+.toast { background: var(--accent); color: var(--jaune); }
+
+/* Questionnaire */
+.onboarding { background: var(--fond); }
+.onboarding-boite { border-radius: 32px; }
+.qcm-contenu h2 { font-size: clamp(1.9rem, 6vw, 2.4rem); letter-spacing: -0.035em; line-height: 1.02; }
+.progression-barre { background: var(--accent); }
+.option { border-radius: 20px; border-width: 2px; }
+.option[aria-pressed="true"] { background: var(--beurre); border-color: var(--accent); }
+.option[aria-pressed="true"] .coche { background: var(--accent); border-color: var(--accent); }
+.option[aria-pressed="true"] .coche svg { color: var(--jaune); }
+.case:has(input:checked) { background: var(--beurre); border-color: var(--accent); }
+
+/* Écran d'accueil façon « héros » : bloc titre jaune + grande photo */
+.onboarding.est-accueil { align-items: stretch; padding: 16px; }
+.onboarding.est-accueil .onboarding-boite { max-width: 1180px; background: none; padding: 0; overflow: visible; }
+.onboarding.est-accueil .qcm-actions { display: none; }
+.heros { display: grid; gap: 14px; min-height: calc(100vh - 32px); grid-template-rows: auto auto minmax(300px, 1fr); }
+.heros-texte { background: var(--beurre); border-radius: var(--rayon); padding: 26px 26px 34px; display: flex; flex-direction: column; gap: 18px; }
+.heros-texte .logo-mot { color: var(--accent); }
+.heros h1 { font-size: clamp(3.4rem, 13vw, 6.4rem); line-height: .9; letter-spacing: -0.05em; color: var(--accent); margin-top: auto; }
+.heros-texte p { margin: 0; color: var(--accent); font-size: 1.08rem; max-width: 26ch; font-weight: 500; }
+.heros-bouton { border: 0; border-radius: 20px; padding: 20px; background: var(--accent); color: var(--jaune); font-family: var(--titres); font-weight: 800; font-size: 1.5rem; transition: transform .2s var(--courbe), background .2s; }
+.heros-bouton:hover { background: var(--accent-fonce); }
+.heros-bouton:active { transform: scale(.98); }
+.heros-photo { position: relative; margin: 0; border-radius: var(--rayon); overflow: hidden; background: var(--latte); min-height: 300px; }
+.heros-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.heros-pastille { position: absolute; right: 14px; bottom: 34px; background: var(--jaune); color: var(--accent); border-radius: 16px; padding: 10px 14px; display: grid; line-height: 1.2; }
+.heros-pastille strong { font-family: var(--titres); font-size: 1.1rem; }
+.heros-pastille span { font-size: .8rem; }
+.heros-credit { position: absolute; left: 12px; bottom: 10px; right: 12px; font-size: .7rem; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 860px) {
+  .heros { grid-template-columns: minmax(320px, 0.9fr) 1.4fr; grid-template-rows: 1fr auto; min-height: min(760px, calc(100vh - 32px)); }
+  .heros-texte { grid-column: 1; grid-row: 1; padding: 34px; }
+  .heros-bouton { grid-column: 1; grid-row: 2; }
+  .heros-photo { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+/* Profil : chiffres en blocs de hauteurs différentes */
+.chiffres { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: end; margin-bottom: 16px; }
+@media (max-width: 520px) { .chiffres { grid-template-columns: repeat(2, 1fr); } }
+.chiffre { min-height: var(--hauteur); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; justify-content: flex-start; }
+.chiffre strong { font-family: var(--titres); font-weight: 600; font-size: clamp(2.6rem, 8vw, 3.4rem); line-height: 1; letter-spacing: -0.04em; }
+.chiffre span { font-size: .85rem; font-weight: 500; margin-top: 4px; }
+.chiffre-jaune { background: var(--jaune); color: var(--accent); }
+.chiffre-latte { background: var(--latte); color: var(--accent); }
+.chiffre-brun { background: var(--accent); color: var(--jaune); }
+.chiffre-beurre { background: var(--beurre); color: var(--accent); }
+.avatar { background: var(--jaune); color: var(--accent); font-family: var(--titres); font-weight: 800; }
+.bandeau-orga { background: var(--accent); color: var(--jaune); }
+.bandeau-orga span { color: var(--beurre); opacity: .85; }
+.bandeau-orga > svg.lucide { color: var(--jaune); }
+
+/* Espace association : grand bloc marron, titre jaune XXL, cartes beurre */
+.bloc-fort { background: var(--accent); border-radius: 30px; padding: 26px 18px 18px; }
+.bloc-fort-titre { color: var(--jaune); font-size: clamp(2.6rem, 9vw, 4.4rem); line-height: .92; letter-spacing: -0.045em; margin: 0 6px 22px; }
+.bloc-fort .carte-blanche { background: var(--beurre); }
+.bloc-fort .carte-blanche:last-child { margin-bottom: 0; }
+.bloc-fort .formule { background: var(--surface); border-color: transparent; }
+.bloc-fort .formule[aria-pressed="true"] { background: var(--jaune); border-color: var(--accent); }
+.bloc-fort .formulaire input, .bloc-fort .formulaire select, .bloc-fort .formulaire textarea, .bloc-fort .verification, .bloc-fort .badge-demo { background: var(--surface); }
+@media (min-width: 900px) { .bloc-fort { padding: 38px 32px 32px; } }
+
+/* Fiche et carte */
+.modale-boite { border-radius: 28px 28px 0 0; }
+@media (min-width: 640px) { .modale-boite { border-radius: 28px; } }
+.modale h2 { font-size: 1.9rem; letter-spacing: -0.035em; line-height: 1.02; }
+.infos { background: var(--beurre); }
+.carte-cadre { border-radius: var(--rayon); box-shadow: none; }
+.apercu { background: var(--surface); backdrop-filter: none; }

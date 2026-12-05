@@ -108,17 +108,22 @@ function afficherQCM() {
   const anim = sens > 0 ? "glisse-avant" : "glisse-arriere";
 
   if (accueil) {
-    const nb = EVENEMENTS.filter((e) => e.date >= aujourdhuiISO()).length;
-    zone.innerHTML = `<div class="bienvenue ${anim}">
-      <img src="logo.svg" alt="" class="bienvenue-logo" width="72" height="72" />
-      <h1>Les événements associatifs<br />de Lille et de la métropole</h1>
-      <p>Quatre questions pour trouver ceux qui vous correspondent.</p>
-      <ul class="bienvenue-points">
-        <li><strong>${nb}</strong> événements à venir</li>
-        <li>Calendrier et carte de la métropole</li>
-        <li>Sans compte : vos choix restent sur cet appareil</li>
-      </ul>
+    const aVenir = EVENEMENTS.filter((e) => e.date >= aujourdhuiISO());
+    const vitrine = aVenir.find((e) => e.image && !e.logo);
+    zone.innerHTML = `<div class="heros ${anim}">
+      <div class="heros-texte">
+        <span class="logo-mot"><img src="logo.svg" alt="" width="32" height="32" /> ${APP_NAME}</span>
+        <h1>Agir près de chez soi.</h1>
+        <p>Les événements associatifs de Lille et de la métropole, choisis selon vos envies en quatre questions.</p>
+      </div>
+      <button type="button" class="heros-bouton" id="heros-commencer">Commencer</button>
+      <figure class="heros-photo">
+        ${vitrine ? `<img src="${echapper(vitrine.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}
+        <figcaption class="heros-pastille"><strong>${aVenir.length} événements</strong><span>à venir dans la métropole</span></figcaption>
+        ${vitrine ? `<span class="heros-credit">${echapper(vitrine.titre)} · Image : ${echapper(vitrine.credit || "")}</span>` : ""}
+      </figure>
     </div>`;
+    $("#heros-commencer").addEventListener("click", suivant);
     $("#qcm-suivant").textContent = "Commencer";
   } else if (n < QUESTIONS.length) {
     const q = QUESTIONS[n];
@@ -523,6 +528,19 @@ function basculerFavori(id) {
    6. ONGLET PROFIL & PARAMÈTRES
    ========================================================= */
 let confirmerDeconnexion = false;
+// Blocs de chiffres de hauteurs différentes (inspirés des « Impact in Numbers »)
+function chiffresProfil() {
+  const visibles = evenementsVisibles();
+  const blocs = [
+    { n: visibles.length, texte: "événements à venir pour vous", classe: "chiffre-jaune" },
+    { n: etat.favoris.length, texte: etat.favoris.length > 1 ? "favoris" : "favori", classe: "chiffre-latte" },
+    { n: visibles.filter((e) => e.prix === 0).length, texte: "gratuits", classe: "chiffre-brun" },
+    { n: new Set(visibles.flatMap((e) => e.filtres.themes)).size, texte: "thématiques", classe: "chiffre-beurre" },
+  ];
+  return `<section class="chiffres" aria-label="En chiffres">${blocs.map((b, i) => `
+    <div class="chiffre ${b.classe}" style="--hauteur:${[150, 120, 175, 135][i]}px"><strong>${b.n}</strong><span>${b.texte}</span></div>`).join("")}
+  </section>`;
+}
 const nbAVenir = () => { const n = evenementsVisibles().length; return `${n} événement${n > 1 ? "s" : ""} à venir pour vous`; };
 function afficherProfil() {
   const p = etat.profil;
@@ -536,6 +554,8 @@ function afficherProfil() {
       <div><h2 style="margin:0">${echapper(p.prenom) || "Mon profil"}</h2>
         <p class="sous-titre">${nbAVenir()}</p></div>
     </div>
+
+    ${chiffresProfil()}
 
     <button type="button" class="bandeau-orga" id="aller-orga">
       <span><strong>Espace association</strong>
@@ -628,7 +648,8 @@ let brouillon = null; // formulaire en cours (garde les valeurs pendant la véri
 function afficherOrganisateur() {
   const zone = $("#organisateur-contenu");
   if (!etat.abonnement) {
-    zone.innerHTML = `
+    zone.innerHTML = `<div class="bloc-fort">
+      <h2 class="bloc-fort-titre">Faites connaître<br />vos actions.</h2>
       <section class="carte-blanche">
         <h2>Abonnement association</h2>
         <p style="margin:0">Pour publier, les associations soutiennent le site par un petit abonnement, à prix coûtant (modèle non lucratif).</p>
@@ -641,7 +662,7 @@ function afficherOrganisateur() {
         </div>
         <p><span class="badge-demo">Démonstration : aucun paiement réel, aucune carte demandée</span></p>
         <button type="button" class="bouton bouton-principal bouton-large" id="payer">Simuler le paiement (démonstration)</button>
-      </section>`;
+      </section></div>`;
     zone.querySelectorAll("[data-formule]").forEach((b) => b.addEventListener("click", () => { formuleChoisie = b.dataset.formule; afficherOrganisateur(); }));
     $("#payer").addEventListener("click", () => {
       const b = $("#payer");
@@ -662,7 +683,8 @@ function afficherOrganisateur() {
   const f = FORMULES[etat.abonnement.formule];
   const b = brouillon || { titre: "", asso: "", date: "", heure: "", heureFin: "", lieu: "", quartier: "", description: "", prix: "0", lien: "", themes: [], type: "ponctuel" };
   const miens = etat.evenementsAjoutes.slice().sort((x, y) => x.date.localeCompare(y.date));
-  zone.innerHTML = `
+  zone.innerHTML = `<div class="bloc-fort">
+    <h2 class="bloc-fort-titre">Publiez<br />un événement.</h2>
     <section class="carte-blanche">
       <h2>Abonnement ${f.label.toLowerCase()} actif</h2>
       <p class="sous-titre" style="margin:0">${f.prix} ${f.unite} · depuis le ${formaterDate(etat.abonnement.depuis, { day: "numeric", month: "long", year: "numeric" })} · démonstration</p>
@@ -717,7 +739,7 @@ function afficherOrganisateur() {
           </button>
           <button type="button" class="retirer" data-supprimer="${ev.id}" aria-label="Supprimer cet événement"><i data-lucide="trash-2"></i></button>
         </div>`).join("")}
-    </section>` : ""}`;
+    </section>` : ""}</div>`;
 
   const form = $("#form-evenement");
   form.addEventListener("submit", (e) => { e.preventDefault(); verifierEtPublier(form); });
