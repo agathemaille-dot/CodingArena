@@ -195,6 +195,15 @@ main { position: fixed; inset: var(--appbar-h) 0 0 0; }
 
 .post-visuel { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: var(--fond); }
 .post-visuel img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.post-visuel img.photo-source { position: absolute; inset: 0; }
+.credit-photo {
+  position: absolute; right: 10px; bottom: 10px;
+  font-size: 11px; font-weight: 500; color: white;
+  background: rgba(0,0,0,.45); padding: 3px 8px; border-radius: 999px;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.figure-fiche { position: relative; margin: 0 0 14px; }
+.figure-fiche .photo-fiche { margin-bottom: 0; max-height: 260px; object-fit: cover; }
 .couverture {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; justify-content: flex-end;

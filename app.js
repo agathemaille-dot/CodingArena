@@ -181,8 +181,26 @@ function afficherStories() {
     </button>`).join("");
 }
 
+// Photo publiée par la page source du lieu (photos.js), créditée avec le nom du site
+function photoSource(l) {
+  const url = typeof PHOTOS_SOURCES !== "undefined" && PHOTOS_SOURCES[l.id];
+  if (!url || !/^https:\/\//.test(url)) return null;
+  let site = "";
+  try { site = new URL(l.source).hostname.replace(/^www\./, ""); } catch { /* source absente */ }
+  return { url, site };
+}
+// Si l'image ne se charge pas, on la retire et la couverture colorée reste visible
+const SI_ERREUR = `onerror="this.parentElement.querySelector('.credit-photo')?.remove();this.remove()"`;
+
 function visuelPost(l) {
   if (photoValide(l.photo)) return `<img src="${l.photo}" alt="${echapper(l.nom)}" loading="lazy" />`;
+  const ph = photoSource(l);
+  return `${couverturePost(l)}${ph ? `
+    <img class="photo-source" src="${echapper(ph.url)}" alt="${echapper(l.nom)}" loading="lazy" referrerpolicy="no-referrer" ${SI_ERREUR} />
+    ${ph.site ? `<span class="credit-photo">Photo : ${echapper(ph.site)}</span>` : ""}` : ""}`;
+}
+
+function couverturePost(l) {
   return `
     <div class="couverture ${l.type}">
       <span class="grande-icone">${ICONES[l.type]}</span>
@@ -415,7 +433,10 @@ function ouvrirFiche(lieu) {
   fiche.className = `detail ${lieu.type}`;
   fiche.innerHTML = `
     <button class="close" aria-label="Fermer">${ICONES.fermer}</button>
-    ${photoValide(lieu.photo) ? `<img class="photo-fiche" src="${lieu.photo}" alt="" />` : ""}
+    ${photoValide(lieu.photo) ? `<img class="photo-fiche" src="${lieu.photo}" alt="" />` : (() => {
+      const ph = photoSource(lieu);
+      return ph ? `<figure class="figure-fiche"><img class="photo-fiche" src="${echapper(ph.url)}" alt="" referrerpolicy="no-referrer" ${SI_ERREUR} />${ph.site ? `<span class="credit-photo">Photo : ${echapper(ph.site)}</span>` : ""}</figure>` : "";
+    })()}
     <span class="etiquette">${ICONES[lieu.type]}${lieu.type === "caritatif" ? "Solidaire" : "Producteur local"}</span>
     <h2>${echapper(lieu.nom)}</h2>
     <p class="categorie">${echapper(lieu.categorie)} · ${lieu.frequence === "recurrent" ? "Récurrent" : "Ponctuel"}</p>
