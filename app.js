@@ -632,13 +632,6 @@ function basculerFavori(id) {
    6. ONGLET PROFIL & PARAMÈTRES
    ========================================================= */
 let confirmerDeconnexion = false;
-// Photo d'un événement à venir (de préférence parmi ceux qui vous correspondent), hors logos,
-// en évitant celles déjà montrées ailleurs sur la page
-function photoVitrine(sauf = []) {
-  const ok = (e) => e.image && !e.logo && !sauf.includes(e.id);
-  return evenementsVisibles().find(ok) || EVENEMENTS.filter((e) => e.date >= aujourdhuiISO()).find(ok);
-}
-
 /* =========================================================
    ANIMATIONS (inspirées des modèles Wix) :
    apparition au défilement, compteurs, parallaxe des photos, diaporama de l'accueil.
@@ -726,11 +719,11 @@ let parallaxePrevue = false;
 function parallaxe() {
   parallaxePrevue = false;
   const h = window.innerHeight;
-  document.querySelectorAll("#app .damier-photo img, #app .une-photo:not(.est-logo) img, #app .pied-photo img").forEach((img) => {
+  document.querySelectorAll("#app .damier-photo img, #app .pied-photo img").forEach((img) => {
     const r = img.parentNode.getBoundingClientRect();
     if (r.bottom < 0 || r.top > h) return;
     const p = (r.top + r.height / 2 - h / 2) / h; // -1 (en haut) à 1 (en bas)
-    img.style.transform = `translateY(${(p * -36).toFixed(1)}px) scale(1.14)`;
+    img.style.transform = `translateY(${(p * -20).toFixed(1)}px) scale(1.07)`;
   });
 }
 if (!MOINS_ANIMATIONS) {
@@ -738,16 +731,27 @@ if (!MOINS_ANIMATIONS) {
   window.addEventListener("resize", parallaxe);
 }
 
+/* Photos haute définition publiées par les associations caritatives (au moins 1 500 px de large,
+   nettes même sur écran Retina). « cadre » = point de la photo à garder visible au recadrage. */
+const PHOTOS = {
+  distribution: { src: "https://www.restosducoeur.org/wp-content/uploads/2016/02/yc_toulouse_jpeg_hd_185-scaled-1.jpg", legende: "Distribution alimentaire des Restos du Cœur", credit: "Restos du Cœur", cadre: "50% 45%" },
+  maraude: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/maraude-ad31-toulouse-copy-yann-castanier-scaled-1.jpg", legende: "Maraude des Restos du Cœur", credit: "Restos du Cœur / Yann Castanier", cadre: "45% 50%" },
+  noel: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/01/%E2%94%AC%C2%AEBarbara_Grossmann_repas_noe%E2%95%A0el_2024_-214-1.jpg", legende: "Repas de Noël des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres / Barbara Grossmann", cadre: "40% 28%" },
+  collecte: { src: "https://www.restosducoeur.org/wp-content/uploads/2025/03/ad75-collecte-recadre-2048x1058.jpg", legende: "Collecte des Restos du Cœur", credit: "Restos du Cœur", cadre: "35% 40%" },
+  equipe: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/reportage-ad31-toulouse-copy-yanne-castanier-scaled.jpg", legende: "Une équipe de bénévoles des Restos du Cœur", credit: "Restos du Cœur / Yann Castanier", cadre: "50% 45%" },
+  repas: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/distribution-de-repas-chauds-ad76-copyright-nicolas-tanne-dsc02491-1-scaled-1.jpg", legende: "Bénévoles d'une distribution de repas chauds des Restos du Cœur", credit: "Restos du Cœur / Nicolas Tanne", cadre: "50% 42%" },
+  lidl: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/02/collecte-nationale-2024-lidl-reuilly-diderotcollecte-nationale-2024-lidl-reuilly-diderotimg_8782.jpg", legende: "Collecte nationale des Restos du Cœur", credit: "Restos du Cœur", cadre: "55% 35%" },
+  sourires: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/04/engagements-bv-1500.jpg", legende: "Bénévole et personne accompagnée, Petits Frères des Pauvres", credit: "Petits Frères des Pauvres", cadre: "50% 30%" },
+};
+// Image cadrée (le cadrage est porté par la balise, la parallaxe ne touche que le déplacement)
+const imgPhoto = (ph, chargement = "lazy") =>
+  `<img src="${ph.src}" alt="${echapper(ph.legende)}" loading="${chargement}" referrerpolicy="no-referrer" style="object-position:${ph.cadre}" onerror="this.remove()" />`;
+
 // Accueil : gros titre sur bloc jaune, bouton marron, grande photo avec pastille
 function afficherHeros() {
   const n = evenementsVisibles().length;
-  // Diaporama : jusqu'à 4 photos d'événements à venir (hors logos), qui défilent en fondu
-  const diapos = [];
-  for (let i = 0; i < 4; i++) {
-    const p = photoVitrine([evenementsVisibles()[0]?.id, ...diapos.map((d) => d.id)]);
-    if (!p) break;
-    diapos.push(p);
-  }
+  // Diaporama : photos nettes de bénévoles (les affiches des événements seraient floues ou coupées)
+  const diapos = [PHOTOS.equipe, PHOTOS.repas, PHOTOS.lidl];
   $("#haut").innerHTML = `
     <div class="heros heros-site">
       <div class="heros-texte">
@@ -758,8 +762,9 @@ function afficherHeros() {
       <a href="#vue-calendrier" class="heros-bouton" data-aller="calendrier">Voir les événements</a>
       <figure class="heros-photo">
         ${diapos.map((v, i) => `<div class="heros-diapo${i === diapoActive % diapos.length ? " actif" : ""}">
-          <img src="${echapper(v.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />
-          <button type="button" class="heros-credit" data-ouvrir="${v.id}">${echapper(v.titre)} · Image : ${echapper(v.credit || "")}</button>
+          ${imgPhoto(v, i === 0 ? "eager" : "lazy")}
+          ${v.ev ? `<button type="button" class="heros-credit" data-ouvrir="${v.ev}">${echapper(v.legende)} · Photo : ${echapper(v.credit)}</button>`
+            : `<span class="heros-credit">${echapper(v.legende)} · Photo : ${echapper(v.credit)}</span>`}
         </div>`).join("")}
         <figcaption class="heros-pastille"><strong>${n} événement${n > 1 ? "s" : ""}</strong><span>à venir pour vous</span></figcaption>
       </figure>
@@ -774,13 +779,13 @@ const SOURCES = {
   rs: { nom: "Recherches & Solidarités, La France bénévole 2025 (bénévoles des Restos du Cœur, de la Croix-Rouge, du CCFD-Terre Solidaire et des Petits Frères des Pauvres)", lien: "https://recherches-solidarites.org/wp-content/uploads/2025/05/La-France-benevole-26-05-2025.pdf" },
 };
 const ENGAGER = [
-  { photo: { src: "https://www.restosducoeur.org/wp-content/uploads/2016/04/distribution-alimentaire-zelenski-_o9a3505copy-pascal-vila-1-1024x683-1.jpg", legende: "Distribution alimentaire des Restos du Cœur", credit: "Restos du Cœur / Pascal Vila" }, chiffre: "8 257", titre: "bénévoles aux Restos du Cœur dans les Hauts-de-France",
+  { photo: PHOTOS.distribution, chiffre: "8 257", titre: "bénévoles aux Restos du Cœur dans les Hauts-de-France",
     texte: "Ensemble, ils ont servi 16,2 millions de repas en 2024-2025. Chaque paire de bras compte.", source: "restos" },
-  { photo: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/maraude-ad31-toulouse-copy-yann-castanier-scaled-1-1536x1024.jpg", legende: "Maraude des Restos du Cœur", credit: "Restos du Cœur / Yann Castanier" }, chiffre: "69 %", titre: "des bénévoles solidaires citent d'abord le contact et les échanges",
+  { photo: PHOTOS.sourires, chiffre: "69 %", titre: "des bénévoles solidaires citent d'abord le contact et les échanges",
     texte: "Venir une seule fois, c'est déjà rencontrer du monde : la moitié parle aussi de convivialité.", source: "rs" },
-  { photo: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/01/%E2%94%AC%C2%AEBarbara_Grossmann_repas_noe%E2%95%A0el_2024_-214-1.jpg", legende: "Repas de Noël des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres / Barbara Grossmann" }, chiffre: "216", titre: "nouveaux bénévoles aux Petits Frères des Pauvres en 2025",
+  { photo: PHOTOS.noel, chiffre: "216", titre: "nouveaux bénévoles aux Petits Frères des Pauvres en 2025",
     texte: "Ils font partie des 871 bénévoles de la région qui accompagnent des personnes âgées isolées.", source: "pfp" },
-  { photo: { src: "https://www.restosducoeur.org/wp-content/uploads/2016/04/rueil-malmaison_espace-petite-enfance_copypascal-vila27-1.jpg", legende: "Espace petite enfance des Restos du Cœur", credit: "Restos du Cœur / Pascal Vila" }, chiffre: "85 %", titre: "s'engagent pour être utiles et agir pour les autres",
+  { photo: PHOTOS.collecte, chiffre: "85 %", titre: "s'engagent pour être utiles et agir pour les autres",
     texte: "Et 62 % citent « être efficace et utile » parmi leurs principales satisfactions.", source: "rs" },
 ];
 const ENGAGER_CHIFFRES = [
@@ -799,7 +804,7 @@ function afficherEngager() {
     </header>
     <div class="damier">${ENGAGER.map((b, i) => {
       const photo = `<figure class="damier-photo">
-          <img src="${b.photo.src}" alt="${echapper(b.photo.legende)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('sans-photo'); this.remove()" />
+          ${imgPhoto(b.photo)}
           <figcaption>${echapper(b.photo.legende)} · Photo : ${echapper(b.photo.credit)}</figcaption>
         </figure>`;
       const texte = `<div class="damier-texte damier-${i % 2 ? "jaune" : "beurre"}">
@@ -859,16 +864,14 @@ function afficherUne() {
         <p class="une-signature"><strong>${echapper(ev.titre)}</strong><br />${echapper(ev.asso)} · ${majuscule(formaterDate(ev.date))}${ev.heure ? ` · ${heureTexte(ev.heure)}` : ""}</p>
         <button type="button" class="bouton bouton-principal" data-ouvrir="${ev.id}">Voir la fiche</button>
       </div>
-      ${ev.image ? `<figure class="une-photo${ev.logo ? " est-logo" : ""}"><img src="${echapper(ev.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></figure>` : ""}
+      ${ev.image ? `<figure class="une-photo${ev.logo ? " est-logo" : ""}" style="--fond-image:url('${echapper(ev.image)}')"><img src="${echapper(ev.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></figure>` : ""}
     </div>`;
 }
 
 // Bas de page : grande photo puis pied marron
 function afficherPied() {
-  const premier = evenementsVisibles()[0]?.id;
-  const v = photoVitrine([premier, photoVitrine([premier])?.id]);
   $("#pied").innerHTML = `
-    ${v ? `<figure class="pied-photo"><img src="${echapper(v.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></figure>` : ""}
+    <figure class="pied-photo">${imgPhoto(PHOTOS.maraude)}<figcaption>${PHOTOS.maraude.legende} · Photo : ${PHOTOS.maraude.credit}</figcaption></figure>
     <div class="pied-bloc">
       <div class="pied-haut">
         <span class="pied-logo"><img src="logo.svg" alt="" width="52" height="52" /> ${APP_NAME}</span>

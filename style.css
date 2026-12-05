@@ -721,3 +721,16 @@ html { scroll-behavior: smooth; }
 #vue-engager, #vue-calendrier, #vue-carte, #vue-chiffres, #vue-profil { background: var(--panneau); }
 .jours { background: var(--panneau); }
 @media (min-width: 900px) { .jours { background: var(--fond); } }
+
+/* Photos nettes et mieux cadrées */
+.damier-photo img, .pied-photo img { transform: scale(1.07); }
+.heros-diapo img { transform: scale(1.04); transition: transform 6s linear; }
+.heros-diapo.actif img { transform: scale(1); }
+span.heros-credit { cursor: default; }
+/* À la une : l'image entière (souvent une affiche) sur un fond flouté de la même image */
+.une-photo:not(.est-logo) { background: var(--latte); }
+.une-photo:not(.est-logo)::before { content: ""; position: absolute; inset: -30px; background: var(--fond-image) center / cover; filter: blur(28px) saturate(1.1) brightness(.9); }
+.une-photo:not(.est-logo) img { object-fit: contain; padding: 18px; transform: none; }
+/* Bas de page : légende de la photo */
+.pied-photo { position: relative; }
+.pied-photo figcaption { position: absolute; left: 16px; right: 16px; bottom: 12px; font-size: .75rem; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
