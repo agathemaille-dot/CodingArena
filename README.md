@@ -6,7 +6,7 @@ Hackathon Vibe Coding Arena
 
 **Arène 2 · Tech for Good.** Une carte qui rassemble, dans chaque ville de France,
 les **événements solidaires** (collectes, maraudes, braderies, bénévolat…) et les
-**producteurs locaux** (marchés, fermes, AMAP…), ponctuels ou récurrents.
+**producteurs locaux** qui vendent directement à la ferme, ponctuels ou récurrents.
 
 **Problème :** ces informations sont éparpillées (Facebook, affiches, sites de mairie) :
 ceux qui veulent aider ou consommer local ne les trouvent pas.
@@ -17,8 +17,8 @@ ceux qui veulent aider ou consommer local ne les trouvent pas.
 |---|---|
 | `index.html` | Les 4 onglets : Accueil (fil), Carte, Publier, Chat |
 | `style.css` | Le design (sobre façon Apple, palette de GestionFrigo) |
-| `app.js` | La logique : fil de posts, carte Leaflet, publication avec photo, chat et assistant |
-| `data.js` | Les vrais événements solidaires et marchés de Lille (sources : lille.fr, Oazis) |
+| `app.js` | La logique : fil de posts, carte MapLibre, publication avec photo, chat et assistant |
+| `data.js` | Les vrais événements solidaires de Lille et fermes en vente directe (lille.fr, Oazis, Que Choisir) |
 
 Aucune installation : pas de Node.js, pas de build. La carte vient d'OpenStreetMap (gratuit, sans clé).
 

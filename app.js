@@ -126,7 +126,7 @@ const STORIES = [
   { id: "aujourdhui", label: "Aujourd'hui", icone: "soleil" },
   { id: "weekend", label: "Week-end", icone: "calendrier" },
   { id: "caritatif", label: "Solidaire", icone: "caritatif" },
-  { id: "producteur", label: "Marchés", icone: "producteur" },
+  { id: "producteur", label: "Fermes", icone: "producteur" },
   { id: "benevolat", label: "Bénévolat", icone: "mains" },
 ];
 let filtreFil = "tout";
@@ -658,11 +658,11 @@ function afficherMessages() {
   const info = infosConversation(convActive);
   const liste = messages[convActive] || [];
   let html = convActive === "assistant"
-    ? `<div class="note-systeme">Je cherche parmi les événements et marchés de la carte. Exemples :</div>
+    ? `<div class="note-systeme">Je cherche parmi les événements et fermes de la carte. Exemples :</div>
        <div class="suggestions">
          <button class="suggestion" data-suggestion="Que faire aujourd'hui ?">Que faire aujourd'hui ?</button>
          <button class="suggestion" data-suggestion="Je veux faire du bénévolat">Faire du bénévolat</button>
-         <button class="suggestion" data-suggestion="Un marché ce week-end ?">Un marché ce week-end ?</button>
+         <button class="suggestion" data-suggestion="Une ferme ouverte ce week-end ?">Une ferme ouverte ce week-end ?</button>
        </div>`
     : `<div class="note-systeme">Discussion autour de « ${echapper(info.nom)} ». Prototype : les messages restent sur cet appareil.</div>`;
 
@@ -729,7 +729,7 @@ document.getElementById("messages").addEventListener("click", (e) => {
 function repondreAssistant(question) {
   const q = question.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   if (/^(bonjour|salut|hello|coucou)\b/.test(q) && q.length < 20) {
-    return { texte: "Bonjour ! Dites-moi ce que vous cherchez : aider, un marché, aujourd'hui, ce week-end…" };
+    return { texte: "Bonjour ! Dites-moi ce que vous cherchez : aider, une ferme, aujourd'hui, ce week-end…" };
   }
 
   let resultats = lieux.filter((l) => !estPasse(l));
@@ -757,7 +757,7 @@ function repondreAssistant(question) {
   }
 
   if (!criteres.length) {
-    return { texte: "Je n'ai pas bien compris. Essayez par exemple : « que faire ce week-end ? », « je veux aider », « un marché aujourd'hui »." };
+    return { texte: "Je n'ai pas bien compris. Essayez par exemple : « que faire ce week-end ? », « je veux aider », « une ferme ouverte aujourd'hui »." };
   }
   if (!resultats.length) {
     return { texte: `Je n'ai rien trouvé ${criteres.join(", ")} pour le moment. Essayez une autre période ?` };
