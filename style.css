@@ -868,3 +868,8 @@ main.contenu > [hidden] { display: none !important; }
 @media (hover: hover) {
   .info-source:hover .info-bulle, .info-source:focus-within .info-bulle { opacity: 1; visibility: visible; transform: none; }
 }
+
+/* Pastille de l'accueil cliquable : ouvre le calendrier */
+button.heros-pastille { border: 0; font: inherit; text-align: left; cursor: pointer; transition: transform .2s var(--courbe), background .2s; }
+button.heros-pastille:hover { background: #f8e48e; transform: translateY(-2px); }
+button.heros-pastille:active { transform: scale(.97); }
