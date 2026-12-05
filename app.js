@@ -1207,6 +1207,21 @@ function afficherChiffres() {
     <div class="chiffres">${blocs.map((b, i) => `
       <div class="chiffre ${b.classe}" style="--hauteur:${hauteur(b.n)}px"><strong>${b.n}</strong><span>${b.texte}</span></div>`).join("")}
     </div>`;
+
+  // Même sélection, en version compacte, au-dessus du calendrier (créée ici pour ne pas toucher à index.html)
+  let compact = $("#calendrier-chiffres");
+  if (!compact) {
+    compact = document.createElement("div");
+    compact.id = "calendrier-chiffres";
+    compact.className = "chiffres-compacts";
+    compact.setAttribute("aria-label", "Votre sélection en chiffres");
+    $("#jours").before(compact);
+  }
+  const courts = [
+    pluriel(visibles.length, "événement", "événements"), pluriel(assos, "association", "associations"),
+    pluriel(gratuits, "gratuit", "gratuits"), pluriel(etat.favoris.length, "favori", "favoris"),
+  ];
+  compact.innerHTML = blocs.map((b, i) => `<div class="chiffre-mini ${b.classe}"><strong>${b.n}</strong><span>${courts[i]}</span></div>`).join("");
 }
 
 // À la une : le prochain événement pour vous, mis en avant comme une citation

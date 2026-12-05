@@ -927,3 +927,16 @@ button.heros-pastille:active { transform: scale(.97); }
 /* Calendrier : lignes courtes (heure + titre en gras) */
 .calendrier-liste .evenement-titre { font-weight: 700; }
 .calendrier-liste .evenement { align-items: center; }
+
+/* Calendrier : « Votre sélection » en version compacte au-dessus de la grille */
+.chiffres-compacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; }
+.chiffre-mini { border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chiffre-mini strong { font-size: 1.9rem; font-weight: 800; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.chiffre-mini span { font-size: .85rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chiffre-mini.chiffre-latte { background: #e2cba9; }
+@media (max-width: 520px) {
+  .chiffres-compacts { gap: 6px; margin-bottom: 14px; }
+  .chiffre-mini { border-radius: 12px; padding: 9px 5px; align-items: center; text-align: center; }
+  .chiffre-mini strong { font-size: 1.35rem; }
+  .chiffre-mini span { font-size: .6rem; letter-spacing: -.01em; overflow: visible; text-overflow: clip; }
+}
