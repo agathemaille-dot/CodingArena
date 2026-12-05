@@ -519,7 +519,13 @@ function construireSite() {
     allerA(lien.dataset.aller);
   });
   $("#entete-burger").addEventListener("click", () => basculerMenu());
-  heros.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
+  heros.addEventListener("click", (e) => {
+    const o = e.target.closest("[data-ouvrir]");
+    if (o) return ouvrirFiche(o.dataset.ouvrir);
+    // La pastille « N événements à venir pour vous » ouvre le calendrier
+    const p = e.target.closest("[data-aller-page]");
+    if (p) allerA(p.dataset.allerPage);
+  });
   une.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
   window.addEventListener("scroll", () => entete.classList.toggle("defile", window.scrollY > 10), { passive: true });
 }
@@ -990,7 +996,7 @@ function afficherHeros() {
           ${v.ev ? `<button type="button" class="heros-credit" data-ouvrir="${v.ev}">${echapper(v.legende)} · Photo : ${echapper(v.credit)}</button>`
             : `<span class="heros-credit">${echapper(v.legende)} · Photo : ${echapper(v.credit)}</span>`}
         </div>`).join("")}
-        <figcaption class="heros-pastille"><strong>${n} événement${n > 1 ? "s" : ""}</strong><span>à venir pour vous</span></figcaption>
+        <button type="button" class="heros-pastille" data-aller-page="calendrier" aria-label="Voir mes ${n} événement${n > 1 ? "s" : ""} à venir dans le calendrier"><strong>${n} événement${n > 1 ? "s" : ""}</strong><span>à venir pour vous</span></button>
       </figure>
     </div>`;
 }
