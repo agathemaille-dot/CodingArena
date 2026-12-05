@@ -922,3 +922,7 @@ button.heros-pastille:active { transform: scale(.97); }
   .mois-jours .jour-puce { padding: 6px 0 4px; border-radius: 10px; }
   .mois-jours .jour-puce strong { font-size: .95rem; }
 }
+
+/* Calendrier : consigne tant qu'aucun jour n'est choisi */
+.jour-consigne { margin: 6px 0 0; padding: 18px 16px; border-radius: 16px; background: var(--beurre); color: var(--texte-leger); text-align: center; font-size: .95rem; }
+#calendrier-liste > .jour-consigne, #calendrier-liste > .jour:only-child { grid-column: 1 / -1; }

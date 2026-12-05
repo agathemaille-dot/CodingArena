@@ -656,19 +656,25 @@ function afficherCalendrier() {
   const parDate = {};
   liste.forEach((e) => (parDate[e.date] ||= []).push(e));
   const dates = Object.keys(parDate).sort();
-  if (!dates.includes(jourActif)) jourActif = dates[0] || null;
+  // Aucun jour ouvert au départ : le détail n'apparaît qu'au clic sur un jour
+  if (jourActif && !dates.includes(jourActif)) jourActif = null;
   joursAvecEvenements = parDate;
   $("#calendrier-resume").textContent = liste.length
     ? `${liste.length} événement${liste.length > 1 ? "s" : ""} à venir selon vos filtres`
     : "";
 
   // Barre des jours : une semaine du lundi au dimanche (ou le mois entier si le week-end est coché)
-  if (!semaineDebut) semaineDebut = lundiDe(jourActif || aujourdhuiISO());
-  if (!moisDebut) moisDebut = premierDuMois(jourActif || aujourdhuiISO());
+  if (!semaineDebut) semaineDebut = lundiDe(jourActif || dates[0] || aujourdhuiISO());
+  if (!moisDebut) moisDebut = premierDuMois(jourActif || dates[0] || aujourdhuiISO());
   dessinerBarreJours();
   $("#jours").hidden = !dates.length;
 
-  $("#calendrier-liste").innerHTML = dates.length ? dates.map((d) => {
+  // Sous le calendrier : seulement les événements du jour cliqué
+  $("#calendrier-liste").innerHTML = !dates.length ? `
+    <div class="vide">
+      <p>Aucun événement à venir ne correspond à vos filtres. Vous pouvez les modifier dans l'onglet Profil.</p>
+    </div>` : !jourActif ? `
+    <p class="jour-consigne">Touchez un jour en marron pour voir ses événements.</p>` : [jourActif].map((d) => {
     const evs = parDate[d];
     const deplie = joursDeplies.has(d);
     const montres = deplie ? evs : evs.slice(0, PAR_JOUR);
@@ -681,10 +687,7 @@ function afficherCalendrier() {
             ${deplie ? "Montrer moins" : `Montrer plus (${evs.length - PAR_JOUR})`} <i data-lucide="chevron-down"></i></button>` : ""}
         </div>
       </section>`;
-  }).join("") : `
-    <div class="vide">
-      <p>Aucun événement à venir ne correspond à vos filtres. Vous pouvez les modifier dans l'onglet Profil.</p>
-    </div>`;
+  }).join("");
   icones();
 }
 $("#calendrier-liste").addEventListener("click", (e) => {
@@ -780,12 +783,18 @@ $("#jours").addEventListener("click", (e) => {
   }
   const b = e.target.closest("[data-aller-jour]");
   if (!b) return;
-  jourActif = b.dataset.allerJour;
-  $("#jours").querySelectorAll(".jour-puce").forEach((x) => x.setAttribute("aria-pressed", x === b));
-  const cible = document.getElementById(`jour-${jourActif}`);
-  const barre = $("#jours").classList.contains("est-mois") ? 0 : $("#jours").getBoundingClientRect().height;
-  const haut = barre + $(".entete").getBoundingClientRect().height + 16;
-  window.scrollTo({ top: cible.getBoundingClientRect().top + window.scrollY - haut, behavior: "smooth" });
+  // Clic sur un jour : on affiche son détail ; re-clic sur le même jour : on referme
+  jourActif = b.dataset.allerJour === jourActif ? null : b.dataset.allerJour;
+  afficherCalendrier();
+  const cible = jourActif && document.getElementById(`jour-${jourActif}`);
+  if (!cible) return;
+  // Si le détail est caché sous le bas de l'écran (ou sous la barre du bas sur téléphone), on le fait remonter
+  const bas = window.innerHeight - ($(".barre-appli")?.getBoundingClientRect().height || 0);
+  if (cible.getBoundingClientRect().top > bas - 160) {
+    const barre = $("#jours").classList.contains("est-mois") ? 0 : $("#jours").getBoundingClientRect().height;
+    const haut = barre + $(".entete").getBoundingClientRect().height + 16;
+    window.scrollTo({ top: cible.getBoundingClientRect().top + window.scrollY - haut, behavior: "smooth" });
+  }
 });
 
 /* =========================================================
