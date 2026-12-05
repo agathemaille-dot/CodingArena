@@ -1,111 +1,180 @@
-/* ============================================================
-   data.js — Données de LilleAsso (facile à éditer)
-   ------------------------------------------------------------
-   Ce fichier contient UNIQUEMENT des données :
-   - le nom de l'application (APP_NAME)
-   - les filtres (thématiques, engagement, budget, zone)
-   - les quartiers proposés dans le formulaire organisateur
-   - les événements de départ
-   Pour ajouter un événement : copier un bloc { ... } dans
-   EVENEMENTS_INITIAUX et changer les valeurs.
-   ============================================================ */
+/* =========================================================
+   LilleAsso : données (faciles à modifier)
+   - APP_NAME : le nom du site, changeable ici
+   - THEMES, TYPES, BUDGETS, ZONES : les filtres du questionnaire
+   - QUARTIERS : lieux proposés dans le formulaire organisateur
+   - EVENEMENTS : vrais événements, vérifiés sur la page indiquée dans « source »
+   ========================================================= */
 
-/* Nom de l'application : changer ici, il est repris partout. */
 const APP_NAME = "LilleAsso";
 
-/* ------------------------------------------------------------
-   FILTRES
-   - id      : identifiant interne (ne pas mettre d'espace)
-   - label   : texte affiché
-   - icone   : classe FontAwesome (https://fontawesome.com/icons)
-   - couleur : couleur du marqueur sur la carte (thématiques)
-   ------------------------------------------------------------ */
-const FILTRES = {
-  themes: {
-    titre: "Thématiques",
-    question: "Quelles causes vous donnent envie de vous engager ?",
-    options: [
-      { id: "sport",     label: "Sport",                icone: "fa-person-running",   couleur: "#E07A5F" },
-      { id: "ecologie",  label: "Écologie",             icone: "fa-leaf",             couleur: "#5B8E55" },
-      { id: "social",    label: "Social / Solidarité",  icone: "fa-hand-holding-heart", couleur: "#C8553D" },
-      { id: "culture",   label: "Culture",              icone: "fa-masks-theater",    couleur: "#8E5572" },
-      { id: "animaux",   label: "Animaux",              icone: "fa-paw",              couleur: "#B5835A" },
-      { id: "education", label: "Éducation",            icone: "fa-book-open",        couleur: "#3D7EA6" }
-    ]
-  },
-  engagement: {
-    titre: "Type d'engagement",
-    question: "Quel type d'engagement recherchez-vous ?",
-    options: [
-      { id: "ponctuel", label: "Ponctuel (une fois)",         icone: "fa-bolt" },
-      { id: "regulier", label: "Régulier (chaque semaine/mois)", icone: "fa-rotate" }
-    ]
-  },
-  budget: {
-    titre: "Budget",
-    question: "Quel budget êtes-vous prêt·e à y consacrer ?",
-    options: [
-      { id: "gratuit", label: "Gratuit", icone: "fa-gift" },
-      { id: "payant",  label: "Payant",  icone: "fa-euro-sign" }
-    ]
-  },
-  zone: {
-    titre: "Zone",
-    question: "Où souhaitez-vous participer ?",
-    options: [
-      { id: "lille", label: "Lille (tous quartiers)",        icone: "fa-city" },
-      { id: "mel",   label: "Métropole (MEL, hors Lille)",   icone: "fa-map" }
-    ]
-  }
-};
-
-/* Ordre des questions du QCM d'accueil (une question par catégorie). */
-const ORDRE_QCM = ["themes", "engagement", "budget", "zone"];
-
-/* ------------------------------------------------------------
-   QUARTIERS / COMMUNES proposés aux organisateurs.
-   Les coordonnées GPS sont celles d'un point central réel.
-   zone : "lille" ou "mel" (doit exister dans FILTRES.zone)
-   ------------------------------------------------------------ */
-const QUARTIERS = [
-  { id: "vieux-lille",   nom: "Vieux-Lille",            zone: "lille", lat: 50.6405, lng: 3.0633 },
-  { id: "centre",        nom: "Lille Centre",           zone: "lille", lat: 50.6369, lng: 3.0635 },
-  { id: "euralille",     nom: "Euralille",              zone: "lille", lat: 50.6366, lng: 3.0758 },
-  { id: "citadelle",     nom: "Citadelle / Bois de Boulogne", zone: "lille", lat: 50.6407, lng: 3.0442 },
-  { id: "vauban",        nom: "Vauban-Esquermes",       zone: "lille", lat: 50.6330, lng: 3.0450 },
-  { id: "wazemmes",      nom: "Wazemmes",               zone: "lille", lat: 50.6279, lng: 3.0502 },
-  { id: "bois-blancs",   nom: "Bois-Blancs",            zone: "lille", lat: 50.6352, lng: 3.0281 },
-  { id: "moulins",       nom: "Moulins",                zone: "lille", lat: 50.6198, lng: 3.0697 },
-  { id: "fives",         nom: "Fives",                  zone: "lille", lat: 50.6299, lng: 3.0890 },
-  { id: "saint-sauveur", nom: "Saint-Sauveur",          zone: "lille", lat: 50.6291, lng: 3.0725 },
-  { id: "lille-sud",     nom: "Lille-Sud",              zone: "lille", lat: 50.6127, lng: 3.0596 },
-  { id: "roubaix",       nom: "Roubaix",                zone: "mel",   lat: 50.6909, lng: 3.1817 },
-  { id: "tourcoing",     nom: "Tourcoing",              zone: "mel",   lat: 50.7239, lng: 3.1612 },
-  { id: "villeneuve",    nom: "Villeneuve-d'Ascq",      zone: "mel",   lat: 50.6232, lng: 3.1450 },
-  { id: "lomme",         nom: "Lomme",                  zone: "mel",   lat: 50.6440, lng: 2.9870 },
-  { id: "marcq",         nom: "Marcq-en-Barœul",        zone: "mel",   lat: 50.6720, lng: 3.0960 }
+// Couleurs foncées pour rester lisibles sur fond clair
+const THEMES = [
+  { id: "sport", label: "Sport", icone: "bike", couleur: "#2E7DB5", detail: "Courses, tournois, sport solidaire" },
+  { id: "ecologie", label: "Écologie", icone: "leaf", couleur: "#3E8E4F", detail: "Nature, nettoyage, climat" },
+  { id: "social", label: "Social & Solidarité", icone: "hand-heart", couleur: "#C4553A", detail: "Aide alimentaire, isolement" },
+  { id: "culture", label: "Culture", icone: "palette", couleur: "#8E4BB0", detail: "Festivals, musique, expos" },
+  { id: "animaux", label: "Animaux", icone: "paw-print", couleur: "#B7791F", detail: "Refuges, adoption, faune" },
+  { id: "education", label: "Éducation", icone: "graduation-cap", couleur: "#2C7A7B", detail: "Soutien scolaire, jeunesse" },
 ];
 
-/* ------------------------------------------------------------
-   Outil de date : renvoie la date "aujourd'hui + n jours"
-   au format "AAAA-MM-JJTHH:MM" (heure locale).
-   Ainsi les événements de démonstration sont toujours à venir,
-   quel que soit le jour où le site est ouvert.
-   ------------------------------------------------------------ */
-function dansJours(n, heure) {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  const aaaa = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const jj = String(d.getDate()).padStart(2, "0");
-  return `${aaaa}-${mm}-${jj}T${heure}`;
-}
+const TYPES = [
+  { id: "ponctuel", label: "Ponctuel", icone: "calendar-check", couleur: "#E07A5F", detail: "Une date, quand je veux" },
+  { id: "regulier", label: "Régulier", icone: "repeat", couleur: "#C4553A", detail: "Un engagement suivi" },
+];
 
-/* ------------------------------------------------------------
-   ÉVÉNEMENTS DE DÉPART
-   Vide : les événements sont publiés par les associations depuis
-   l'Espace Association et stockés dans la base Supabase.
-   (Format d'un événement : voir les colonnes de la table
-   `evenements` dans supabase.sql.)
-   ------------------------------------------------------------ */
-const EVENEMENTS_INITIAUX = [];
+const BUDGETS = [
+  { id: "gratuit", label: "Gratuit", icone: "gift", couleur: "#3E8E4F", detail: "Sans dépenser" },
+  { id: "payant", label: "Payant", icone: "ticket", couleur: "#B7791F", detail: "Billet, inscription, don" },
+];
+
+const ZONES = [
+  { id: "lille", label: "Lille Centre", icone: "map-pin", couleur: "#C4553A", detail: "Lille et ses quartiers" },
+  { id: "mel", label: "Toute la MEL", icone: "map", couleur: "#2E7DB5", detail: "Roubaix, Tourcoing, Villeneuve-d'Ascq…" },
+];
+
+// zone : "lille" pour Lille intra-muros, "mel" pour le reste de la métropole
+const QUARTIERS = [
+  { nom: "Vieux-Lille", lat: 50.6409, lng: 3.0626, zone: "lille" },
+  { nom: "Lille Centre", lat: 50.6366, lng: 3.0635, zone: "lille" },
+  { nom: "Wazemmes", lat: 50.6265, lng: 3.0505, zone: "lille" },
+  { nom: "Citadelle / Vauban", lat: 50.6403, lng: 3.0447, zone: "lille" },
+  { nom: "Bois-Blancs", lat: 50.6355, lng: 3.0335, zone: "lille" },
+  { nom: "Euralille", lat: 50.638, lng: 3.075, zone: "lille" },
+  { nom: "Fives", lat: 50.633, lng: 3.089, zone: "lille" },
+  { nom: "Moulins", lat: 50.622, lng: 3.07, zone: "lille" },
+  { nom: "Lille-Sud", lat: 50.6115, lng: 3.0545, zone: "lille" },
+  { nom: "Roubaix", lat: 50.6905, lng: 3.1817, zone: "mel" },
+  { nom: "Tourcoing", lat: 50.7239, lng: 3.1612, zone: "mel" },
+  { nom: "Villeneuve-d'Ascq", lat: 50.6233, lng: 3.145, zone: "mel" },
+  { nom: "Marcq-en-Barœul", lat: 50.6714, lng: 3.0975, zone: "mel" },
+  { nom: "Lambersart", lat: 50.65, lng: 3.025, zone: "mel" },
+];
+
+/* Format d'un événement :
+   { id, titre, asso, description, date: "AAAA-MM-JJ", heure: "HH:MM" | null, heureFin, lieu, quartier,
+     lat, lng, prix (0 = gratuit, null = non communiqué), recurrence (texte facultatif), filtres: { themes: [...], type: "ponctuel" | "regulier", zone: "lille" | "mel" },
+     lien (inscription / site officiel), source (page où la date a été vérifiée),
+     image (image publiée par la page source), credit, logo (true si l'image est un logo) } */
+const EVENEMENTS = [
+  {
+    titre: "Week-end Téléthon 2026 : journée du dimanche",
+    asso: "Collectif interassociatif Téléthon 2026, au profit de l'AFM-Téléthon",
+    description: "Le matin : activités sport-santé, bar à ongles solidaire et ateliers créatifs. L'après-midi : spectacle musical, tombola et animations en famille. Une partie des recettes va à l'AFM-Téléthon.",
+    date: "2026-12-06", heure: "10:00", heureFin: "17:00",
+    lieu: "Salle Courmont, 2 rue Courmont, 59000 Lille", quartier: "Moulins", lat: 50.6194, lng: 3.0653,
+    prix: 0, filtres: { themes: ["social", "sport"], type: "ponctuel", zone: "lille" },
+    image: "https://www.lille.fr/var/www/storage/images/mediatheque/mairie-de-lille/images-openagenda/telethon-2026/4170713-1-fre-FR/Telethon-2026.jpg", credit: "Ville de Lille",
+    lien: "https://www.lille.fr/Evenements/Telethon-2026", source: "https://www.lille.fr/Evenements/Telethon-2026",
+  },
+  {
+    titre: "Trophées de l'engagement 2026",
+    asso: "Ville de Lille / Maison des Associations",
+    description: "Cérémonie qui récompense les bénévoles et les initiatives associatives de Lille, Lomme et Hellemmes. Les lauréats ont été choisis par un jury citoyen.",
+    date: "2026-12-07", heure: "18:30", heureFin: "20:30",
+    lieu: "Hôtel de Ville de Lille, place Augustin Laurent, 59000 Lille", quartier: "Lille Centre", lat: 50.6309, lng: 3.0706,
+    prix: null, filtres: { themes: ["social"], type: "ponctuel", zone: "lille" },
+    image: "https://www.lille.fr/var/www/storage/images/mediatheque/mairie-de-lille/images-openagenda/trophees-de-l-engagement-2026/4173003-1-fre-FR/Trophees-de-l-engagement-2026.jpg", credit: "Ville de Lille",
+    lien: "https://www.lille.fr/Evenements/Trophees-de-l-engagement-2026", source: "https://www.lille.fr/Evenements/Trophees-de-l-engagement-2026",
+  },
+  {
+    titre: "Petit-déjeuner solidaire du mardi",
+    asso: "Entourage Hauts-de-France",
+    description: "Chaque mardi matin, des bénévoles animent un petit-déjeuner qui réunit habitants et personnes sans abri ou en précarité, pour recréer du lien et rompre l'isolement.",
+    date: "2026-12-08", heure: "08:30", heureFin: "10:30",
+    lieu: "Salle de la Margelle, passage du Marché, 59000 Lille", quartier: "Wazemmes", lat: 50.6267, lng: 3.0511,
+    prix: 0, filtres: { themes: ["social"], type: "regulier", zone: "lille" }, recurrence: "Chaque mardi",
+    image: "https://jeveuxaider.fra1.digitaloceanspaces.com/public/production/55385/KTIAIF19Emchp2ScCOLK2gKcFoEXz2.png?v=1737383842", credit: "Entourage Hauts-de-France", logo: true,
+    lien: "https://www.jeveuxaider.gouv.fr/missions-benevolat/51059/benevolat-entourage-hauts-de-france-8", source: "https://www.jeveuxaider.gouv.fr/missions-benevolat/51059/benevolat-entourage-hauts-de-france-8",
+  },
+  {
+    titre: "Brunch solidaire (5e édition)",
+    asso: "Maison de Quartier Wazemmes (organisateur non précisé)",
+    description: "Journée conviviale avant les fêtes : brunch sucré-salé, coupe de cheveux gratuite (places limitées), stands beauté et bien-être.",
+    date: "2026-12-10", heure: "09:00", heureFin: "17:00",
+    lieu: "Maison de Quartier Wazemmes, 36 rue d'Eylau, 59000 Lille", quartier: "Wazemmes", lat: 50.6229, lng: 3.0477,
+    prix: null, filtres: { themes: ["social"], type: "ponctuel", zone: "lille" },
+    image: "https://www.lille.fr/var/www/storage/images/mediatheque/mairie-de-lille/images-openagenda/brunch-solidaire-5eme-edition/4167078-1-fre-FR/BRUNCH-SOLIDAIRE-5eme-edition.jpg", credit: "Ville de Lille",
+    lien: "https://www.lille.fr/Evenements/Brunch-solidaire", source: "https://www.lille.fr/Evenements/Brunch-solidaire",
+  },
+  {
+    titre: "Plantation citoyenne au site Maryse Bastié",
+    asso: "Ville de Lille",
+    description: "Matinée ouverte à tous pour planter vivaces et bulbes et favoriser la biodiversité du quartier. Outils fournis, chaque participant repart avec une plante.",
+    date: "2026-12-12", heure: "10:00", heureFin: "12:00",
+    lieu: "Complexe sportif Maryse Bastié, 10 rue Paul Ramadier, 59800 Lille", quartier: "Vieux-Lille", lat: 50.6482, lng: 3.0617,
+    prix: null, filtres: { themes: ["ecologie"], type: "ponctuel", zone: "lille" },
+    image: "https://www.lille.fr/var/www/storage/images/mediatheque/mairie-de-lille/images-openagenda/plantation-citoyenne-au-site-maryse-bastie/4173085-1-fre-FR/Plantation-citoyenne-au-site-Maryse-Bastie.jpg", credit: "Ville de Lille",
+    lien: "https://www.lille.fr/Actualites/Plantations-citoyennes-2026-2027", source: "https://www.lille.fr/Evenements/Plantation-citoyenne-au-site-Maryse-Bastie",
+  },
+  {
+    titre: "Marché de Noël éthique et solidaire",
+    asso: "Le Partenariat",
+    description: "Associations et artisans proposent des cadeaux éthiques et présentent leurs projets solidaires, avec un espace immersif de 300 m² sur la culture sénégalaise.",
+    date: "2026-12-12", heure: "14:00", heureFin: "18:00",
+    lieu: "Centre Gaïa, 71 rue Victor Renard, 59000 Lille", quartier: "Lille-Sud", lat: 50.6113, lng: 3.0652,
+    prix: 0, filtres: { themes: ["culture", "social"], type: "ponctuel", zone: "lille" },
+    image: "https://www.lepartenariat.org/wp-content/uploads/2026/10/Marche-de-Noel-2026.jpg", credit: "Le Partenariat",
+    lien: "https://www.lepartenariat.org/marche-noel-ethique-solidaire-lille-2026/", source: "https://www.lille.fr/Lille-Sud/content/view/full/448197",
+  },
+  {
+    titre: "Permanence réparation vélo",
+    asso: "Les Jantes du Nord",
+    description: "Des bénévoles aident à faire les petites réparations et l'entretien de votre vélo, sans rendez-vous. Réservé aux adhérents : adhésion annuelle 20 € (tarif réduit 10 €).",
+    date: "2026-12-16", heure: "17:00", heureFin: "20:00",
+    lieu: "Maison des Droits de l'Homme Nelson Mandela, 96 chaussée de l'Hôtel de Ville, 59650 Villeneuve-d'Ascq", quartier: "Villeneuve-d'Ascq", lat: 50.6188, lng: 3.1323,
+    prix: 20, filtres: { themes: ["ecologie", "sport"], type: "regulier", zone: "mel" },
+    image: "https://img.openagenda.com/main/d4158e2756ae4ba1bedbecc0e2202239.base.image.jpg", credit: "Ville de Villeneuve d'Ascq",
+    lien: "https://www.villeneuvedascq.fr/agenda/194/evenement/36207583/permanence-16-decembre-reparation-velo-avec-les-jantes-du-nord", source: "https://www.villeneuvedascq.fr/agenda/194/evenement/36207583/permanence-16-decembre-reparation-velo-avec-les-jantes-du-nord",
+  },
+  {
+    titre: "Repair Café de Lille Moulins",
+    asso: "Maison Régionale de l'Environnement et des Solidarités (MRES)",
+    description: "Repair Café gratuit chaque mois : les bénévoles accueillent le public ou aident à réparer les objets cassés pour leur éviter la poubelle.",
+    date: "2026-12-17", heure: "17:30", heureFin: "19:30",
+    lieu: "Maison de quartier, 1 rue Armand Carrel, 59000 Lille", quartier: "Moulins", lat: 50.6179, lng: 3.074,
+    prix: 0, filtres: { themes: ["ecologie"], type: "regulier", zone: "lille" }, recurrence: "Le 3e jeudi du mois",
+    image: "https://jeveuxaider.fra1.digitaloceanspaces.com/public/production/88272/JLNqtc3qgEKGBY2dnjDisGEpXSj6bC.png?v=1739009334", credit: "MRES", logo: true,
+    lien: "https://www.jeveuxaider.gouv.fr/missions-benevolat/101934/benevolat-maison-regionale-de-lenvironnement-et-des-solidarites-3", source: "https://www.jeveuxaider.gouv.fr/missions-benevolat/101934/benevolat-maison-regionale-de-lenvironnement-et-des-solidarites-3",
+  },
+  {
+    titre: "Noël solidaire des animaux",
+    asso: "Félins d'Ici et d'Ailleurs & L'Arbre à Chats",
+    description: "Sur le Village de Noël, tombola et objets faits main au profit des chats libres et errants : l'argent sert à les nourrir et les soigner. Jusqu'au 30 décembre (fermé le 25).",
+    date: "2026-12-18", heure: "11:00", heureFin: "22:00",
+    lieu: "Village de Noël, place Rihour, 59000 Lille", quartier: "Lille Centre", lat: 50.6358, lng: 3.0632,
+    prix: null, filtres: { themes: ["animaux"], type: "ponctuel", zone: "lille" },
+    image: "https://www.lille.fr/var/www/storage/images/mediatheque/mairie-de-lille/images-openagenda/noel-solidaire-des-animaux/4163779-1-fre-FR/Noel-solidaire-des-animaux.jpg", credit: "Ville de Lille",
+    lien: "https://www.lille.fr/Evenements/Noel-solidaire-des-animaux", source: "https://www.lille.fr/Evenements/Noel-solidaire-des-animaux",
+  },
+  {
+    titre: "Réveillon de Noël solidaire du Bus Magique",
+    asso: "Le Bus Magique (initiative citoyenne bénévole)",
+    description: "Soirée de Noël gratuite avec repas partagé, musique live et jeux, pour les personnes isolées ou en difficulté et tous ceux qui veulent un moment chaleureux. Inscription obligatoire (60 places).",
+    date: "2026-12-24", heure: "18:00", heureFin: "23:00",
+    lieu: "Bus Magique, avenue Cuvier, 59800 Lille", quartier: "Vauban-Esquermes", lat: 50.6388, lng: 3.0518,
+    prix: 0, filtres: { themes: ["social"], type: "ponctuel", zone: "lille" },
+    image: "https://www.lille.fr/var/www/storage/images/mediatheque/mairie-de-lille/images-openagenda/reveillon-de-noel-solidaire-du-bus-magique/4173945-1-fre-FR/Reveillon-de-noel-solidaire-du-Bus-Magique.jpg", credit: "Ville de Lille",
+    lien: "https://framaforms.org/reveillon-solidaire-2026-1795440892", source: "https://www.lille.fr/Evenements/Reveillon-de-noel-solidaire-du-Bus-Magique",
+  },
+  {
+    titre: "Réveillon 2027 : un grand moment de partage pour tous",
+    asso: "Les Affranchis",
+    description: "Réveillon solidaire et dansant avec repas complet, boisson et soirée musicale. Seul, en famille ou entre amis. Réservation par téléphone, places limitées.",
+    date: "2026-12-31", heure: "18:00", heureFin: null,
+    lieu: "Foyer Belfort, boulevard de Belfort, 59100 Roubaix", quartier: "Roubaix", lat: 50.6899, lng: 3.1856,
+    prix: 30, filtres: { themes: ["social", "culture"], type: "ponctuel", zone: "mel" },
+    image: "https://img.openagenda.com/main/fe9d06e10f59402187359f5d73aca4a1.base.image.jpg", credit: "Métropole Européenne de Lille",
+    lien: "https://www.lillemetropole.fr/evenements/reveillon-2027-un-grand-moment-de-partage-pour-tous", source: "https://www.lillemetropole.fr/evenements/reveillon-2027-un-grand-moment-de-partage-pour-tous",
+  },
+  {
+    titre: "Forum des métiers : témoigner auprès de collégiens",
+    asso: "Apprentis d'Auteuil",
+    description: "Des bénévoles présentent leur métier et leur parcours à des collégiens en risque de décrochage et les conseillent sur leur orientation, autour de tables thématiques. L'après-midi.",
+    date: "2027-01-15", heure: null, heureFin: null,
+    lieu: "Collège Ressources Saint-Jacques, 1255 rue Faidherbe, 59134 Fournes-en-Weppes", quartier: "Fournes-en-Weppes", lat: 50.5842, lng: 2.8898,
+    prix: 0, filtres: { themes: ["education"], type: "ponctuel", zone: "mel" },
+    image: "https://jeveuxaider.fra1.digitaloceanspaces.com/public/production/5043/DIwk7Ght90CBMhQCkH4wcb1Ksr6GVd.jpg?v=1737381661", credit: "Apprentis d'Auteuil", logo: true,
+    lien: "https://www.jeveuxaider.gouv.fr/missions-benevolat/111638/benevolat-apprentis-dauteuil-289", source: "https://www.jeveuxaider.gouv.fr/missions-benevolat/111638/benevolat-apprentis-dauteuil-289",
+  },
+].map((e, i) => ({ id: `ev-${i + 1}`, ...e }));

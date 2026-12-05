@@ -1,1831 +1,1169 @@
-/* ============================================================
-   app.js — Logique de LilleAsso
-   ------------------------------------------------------------
-   Sommaire :
-   1.  Stockage (localStorage), Supabase et état de l'application
-   2.  Outils (dates, texte, filtres)
-   3.  Navigation (onglets, tiroir)
-   4.  Onboarding : création de compte, QCM, récapitulatif
-   5.  Onglet Calendrier
-   6.  Fiche événement (fenêtre modale) et favoris
-   7.  Onglet Carte (Leaflet)
-   8.  Onglet Profil
-   9.  Espace Organisateur : abonnement, paiement, publication
-   10. Vérification anti-abus (simulée)
-   11. Modale, toast et démarrage
-   Les données (événements, filtres, quartiers) sont dans data.js.
-   ============================================================ */
-"use strict";
+/* =========================================================
+   LilleAsso : toute la logique de l'application
+   - QCM d'accueil + validation des filtres
+   - Puis une seule page qu'on fait défiler, avec les onglets en haut :
+     accueil, Calendrier, Carte (Leaflet), chiffres, à la une, espace association, Profil
+   - Espace organisateur (abonnement simulé, ajout d'événement, vérification)
+   Les données de départ sont dans data.js (EVENEMENTS, THEMES, TYPES, BUDGETS, ZONES, QUARTIERS).
+   ========================================================= */
 
-/* ============================================================
-   1. STOCKAGE, SUPABASE ET ÉTAT
-   ============================================================ */
+document.querySelectorAll("[data-app-name]").forEach((el) => (el.textContent = APP_NAME));
+document.title = APP_NAME;
 
-/* Clés utilisées dans le localStorage du navigateur */
-const CLES = {
-  profil:     "lilleasso.profil",
-  filtres:    "lilleasso.filtres",
-  favoris:    "lilleasso.favoris",
-  abonnement: "lilleasso.abonnement",
-  evenements: "lilleasso.evenementsAjoutes",
-  prefs:      "lilleasso.preferences"
-};
+// ---------- Outils ----------
+const $ = (sel) => document.querySelector(sel);
+const echapper = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const icones = () => window.lucide && lucide.createIcons();
+const themeDe = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
-/* Réglages modifiables */
-const CONFIG = {
-  centreLille: [50.6292, 3.0573],   // centre de la carte
-  zoomInitial: 13,
-  themesConseilles: 2,              // au-delà : avertissement anti-abus
-  themesMax: 3,                     // au-delà : publication bloquée
-  delaiVerifMs: 700,                // durée de chaque étape de vérification simulée
-  delaiPaiementMs: 1500             // durée du paiement simulé
-};
-
-/* ------------------------------------------------------------
-   SUPABASE : base de données partagée des événements
-   - La clé "publishable" est faite pour être publique : la sécurité
-     repose sur les règles d'accès (RLS) définies dans supabase.sql.
-   - Ne JAMAIS mettre ici la clé secrète (sb_secret_...).
-   ------------------------------------------------------------ */
-const SUPABASE_URL = "https://fijrkqncwuarvsqkxmmf.supabase.co";
-const SUPABASE_KEY = "sb_publishable_OrCvfaPIl7sB117jmwp8Pg_EikRQtKw";
-const TABLE_EVENEMENTS = "evenements";
-const COLONNES_EVENEMENT = "id, titre, asso, description, date, lieu, quartier, zone, lat, lng, prix, themes, engagement, lien, owner_id, created_at";
-
-/* Si la bibliothèque Supabase n'a pas pu se charger (CDN, hors ligne),
-   le site continue de fonctionner, sans les événements partagés. */
-const supabaseClient = (window.supabase && typeof window.supabase.createClient === "function")
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
-  : null;
-
-/* Messages d'erreur compréhensibles à partir des codes Supabase / PostgreSQL */
-function messageErreurSupabase(error, action) {
-  const code = error && error.code;
-  const texte = String((error && error.message) || "").toLowerCase();
-  if (code === "23505") return "Un événement portant ce titre existe déjà ce jour-là.";
-  if (code === "23514") return "Événement refusé par la base : un champ ne respecte pas les règles (thématiques, lien, date, longueur).";
-  if (code === "42501") return action === "publier"
-    ? "Publication refusée : date passée ou trop d'événements publiés en 24 h."
-    : "Action refusée : vous n'avez pas les droits.";
-  if (texte.includes("anonymous")) return "La connexion anonyme est désactivée dans Supabase (Authentication).";
-  if (texte.includes("fetch") || texte.includes("network")) return "Connexion à la base impossible. Vérifiez votre connexion internet.";
-  return action === "publier" ? "Impossible de publier l'événement." : "Impossible de supprimer l'événement.";
-}
-
-/* Identifiant de l'utilisateur Supabase de ce navigateur (sans réseau : lu dans la session enregistrée) */
-async function lireUtilisateurSupabase() {
-  if (!supabaseClient) return null;
-  try {
-    const { data } = await supabaseClient.auth.getSession();
-    return (data && data.session && data.session.user) ? data.session.user.id : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-/* Garantit une session (connexion anonyme) avant de publier.
-   La session est conservée par Supabase dans ce navigateur : c'est elle
-   qui permet ensuite à l'auteur de supprimer ses propres événements. */
-async function assurerSessionSupabase() {
-  const id = await lireUtilisateurSupabase();
-  if (id) return { id };
-  const { data, error } = await supabaseClient.auth.signInAnonymously();
-  if (error) return { error };
-  return { id: data.user.id };
-}
-
-/* Charge les événements à venir depuis Supabase.
-   Renvoie { evenements: [...] } ou { erreur: "message" } */
-async function fetchEvents() {
-  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
-  try {
-    const { data, error } = await supabaseClient
-      .from(TABLE_EVENEMENTS)
-      .select(COLONNES_EVENEMENT)
-      .gte("date", cleJour(new Date()))
-      .order("date", { ascending: true });
-    if (error) {
-      console.error("Erreur chargement événements :", error);
-      return { erreur: "Impossible de charger les événements." };
-    }
-    return { evenements: (data || []).map(normaliserEvenement) };
-  } catch (e) {
-    console.error("Erreur chargement événements :", e);
-    return { erreur: "Connexion à la base impossible." };
-  }
-}
-
-/* Uniformise une ligne de la base (types et valeurs par défaut) */
-function normaliserEvenement(ligne) {
-  return Object.assign({}, ligne, {
-    id: String(ligne.id),
-    prix: Number(ligne.prix) || 0,
-    lat: Number(ligne.lat),
-    lng: Number(ligne.lng),
-    themes: Array.isArray(ligne.themes) ? ligne.themes : []
-  });
-}
-
-/* Publie un nouvel événement. Renvoie { evenement } ou { erreur } */
-async function addEventToSupabase(eventObj) {
-  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
-  try {
-    const session = await assurerSessionSupabase();
-    if (session.error) {
-      console.error("Erreur connexion anonyme :", session.error);
-      return { erreur: messageErreurSupabase(session.error, "publier") };
-    }
-    etat.utilisateurId = session.id;
-
-    // owner_id et id sont remplis par la base (valeurs par défaut)
-    const { data, error } = await supabaseClient
-      .from(TABLE_EVENEMENTS)
-      .insert([eventObj])
-      .select(COLONNES_EVENEMENT)
-      .single();
-    if (error) {
-      console.error("Erreur publication événement :", error);
-      return { erreur: messageErreurSupabase(error, "publier") };
-    }
-    return { evenement: normaliserEvenement(data) };
-  } catch (e) {
-    console.error("Erreur publication événement :", e);
-    return { erreur: "Connexion à la base impossible." };
-  }
-}
-
-/* Supprime un événement. La RLS n'autorise que son auteur :
-   si aucune ligne n'est supprimée, c'est qu'on n'en avait pas le droit. */
-async function deleteEventFromSupabase(eventId) {
-  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
-  try {
-    const { data, error } = await supabaseClient
-      .from(TABLE_EVENEMENTS)
-      .delete()
-      .eq("id", eventId)
-      .select("id");
-    if (error) {
-      console.error("Erreur suppression événement :", error);
-      return { erreur: messageErreurSupabase(error, "supprimer") };
-    }
-    if (!data || data.length === 0) return { erreur: "Suppression refusée : seul l'auteur de l'événement peut le supprimer." };
-    return { ok: true };
-  } catch (e) {
-    console.error("Erreur suppression événement :", e);
-    return { erreur: "Connexion à la base impossible." };
-  }
-}
-
-/* ---------- Administration ----------
-   Un administrateur est un compte Supabase (e-mail + mot de passe)
-   déclaré dans la table `admins` (voir supabase.sql, étape 8).
-   La vraie protection est la règle RLS de suppression : ce code ne
-   fait qu'afficher les boutons. */
-
-/* Utilisateur Supabase actuellement connecté dans ce navigateur */
-async function lireSessionUtilisateur() {
-  if (!supabaseClient) return null;
-  try {
-    const { data } = await supabaseClient.auth.getSession();
-    return (data && data.session && data.session.user) ? data.session.user : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-/* Demande à la base si l'utilisateur connecté est administrateur */
-async function verifierAdmin() {
-  if (!supabaseClient || !etat.utilisateurId) return false;
-  try {
-    const { data, error } = await supabaseClient.rpc("est_admin");
-    if (error) {
-      console.error("Erreur vérification admin :", error);
-      return false;
-    }
-    return data === true;
-  } catch (e) {
-    return false;
-  }
-}
-
-/* Connexion administrateur. Renvoie { ok } ou { erreur } */
-async function connexionAdmin(email, motDePasse) {
-  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
-  try {
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: motDePasse });
-    if (error) {
-      console.error("Erreur connexion admin :", error);
-      return { erreur: "E-mail ou mot de passe incorrect." };
-    }
-    etat.utilisateurId = data.user.id;
-    etat.adminEmail = data.user.email || email;
-    etat.estAdmin = await verifierAdmin();
-    if (!etat.estAdmin) {
-      await deconnexionAdmin();
-      return { erreur: "Ce compte n'est pas déclaré comme administrateur." };
-    }
-    return { ok: true };
-  } catch (e) {
-    return { erreur: "Connexion à la base impossible." };
-  }
-}
-
-/* Quitte le mode administrateur (ferme la session Supabase de ce navigateur) */
-async function deconnexionAdmin() {
-  if (supabaseClient) {
-    try { await supabaseClient.auth.signOut(); } catch (e) { /* sans effet */ }
-  }
-  etat.utilisateurId = null;
-  etat.estAdmin = false;
-  etat.adminEmail = null;
-}
-
-/* Lit une valeur JSON dans le localStorage (ou renvoie la valeur par défaut) */
-function lire(cle, defaut) {
-  try {
-    const brut = localStorage.getItem(cle);
-    return brut === null ? defaut : JSON.parse(brut);
-  } catch (e) {
-    return defaut;
-  }
-}
-
-/* Écrit une valeur JSON dans le localStorage */
-function ecrire(cle, valeur) {
-  try {
-    localStorage.setItem(cle, JSON.stringify(valeur));
-  } catch (e) {
-    console.warn("Impossible d'enregistrer dans le localStorage :", e);
-  }
-}
-
-/* Tous les filtres cochés (valeur de départ avant le QCM) */
-function filtresParDefaut() {
-  const f = {};
-  Object.keys(FILTRES).forEach(cat => {
-    f[cat] = FILTRES[cat].options.map(o => o.id);
-  });
-  return f;
-}
-
-/* État de l'application en mémoire */
-const etat = {
-  profil: lire(CLES.profil, null),
-  filtres: lire(CLES.filtres, filtresParDefaut()),
-  favoris: lire(CLES.favoris, []),
-  abonnement: lire(CLES.abonnement, null),
-  ajoutes: [],                // événements de la base Supabase (chargés au démarrage)
-  utilisateurId: null,        // identifiant Supabase de ce navigateur (auteur)
-  estAdmin: false,            // compte administrateur connecté ?
-  adminEmail: null,
-  chargement: true,           // chargement des événements en cours
-  erreurChargement: null,     // message si la base n'a pas répondu
-  prefs: Object.assign({ parDate: 3, tiroirReplie: false }, lire(CLES.prefs, {})),
-  onglet: "calendrier",
-  toutVoir: false,
-  datesDepliees: new Set(),   // dates dont la liste "Montrer plus" est ouverte
-  orgaEtape: null,            // "offre" | "paiement" | "tableau"
-  formule: null               // formule d'abonnement choisie
-};
-
-/* Formules d'abonnement organisateur */
-const FORMULES = {
-  mensuel: { id: "mensuel", nom: "Mensuel", prix: 2,  periode: "mois", libelle: "2 € / mois" },
-  annuel:  { id: "annuel",  nom: "Annuel",  prix: 24, periode: "an",   libelle: "24 € / an" }
-};
-
-/* ============================================================
-   2. OUTILS
-   ============================================================ */
-
-/* Échappe le texte avant de l'insérer dans le HTML (protège contre l'injection) */
-function esc(texte) {
-  return String(texte ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-const $ = sel => document.querySelector(sel);
-const $$ = sel => Array.from(document.querySelectorAll(sel));
-
-/* "AAAA-MM-JJTHH:MM" -> Date (heure locale) */
-function dateDe(texte) {
-  const [j, h = "00:00"] = String(texte).split("T");
-  const [a, m, d] = j.split("-").map(Number);
-  const [hh, mm] = h.split(":").map(Number);
-  return new Date(a, m - 1, d, hh || 0, mm || 0);
-}
-
-/* Date -> "AAAA-MM-JJ" (clé d'un jour) */
-function cleJour(date) {
-  const a = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${a}-${m}-${d}`;
-}
-
-/* Date -> "AAAA-MM-JJTHH:MM" (format des champs datetime-local) */
-function versChampDate(date) {
-  const h = String(date.getHours()).padStart(2, "0");
-  const mn = String(date.getMinutes()).padStart(2, "0");
-  return `${cleJour(date)}T${h}:${mn}`;
-}
-
-function debutAujourdhui() {
+function aujourdhuiISO() {
   const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function dateDe(iso) { const [a, m, j] = iso.split("-").map(Number); return new Date(a, m - 1, j); }
+const formaterDate = (iso, opts = { weekday: "long", day: "numeric", month: "long" }) => dateDe(iso).toLocaleDateString("fr-FR", opts);
+const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const heureTexte = (h) => (h ? h.replace(":", "h").replace(/h00$/, "h") : "");
+const prixTexte = (p) => (p == null ? "Prix non communiqué" : !p ? "Gratuit" : `${String(p).replace(".", ",")} €`);
+
+let minuteurToast;
+function toast(message) {
+  const t = $("#toast");
+  t.textContent = message;
+  t.classList.add("visible");
+  clearTimeout(minuteurToast);
+  minuteurToast = setTimeout(() => t.classList.remove("visible"), 2200);
 }
 
-/* Nombre de jours entre aujourd'hui et une date (0 = aujourd'hui) */
-function joursDepuisAujourdhui(date) {
-  const j = new Date(date);
-  j.setHours(0, 0, 0, 0);
-  return Math.round((j - debutAujourdhui()) / 86400000);
-}
-
-function formatHeure(date) {
-  return `${String(date.getHours()).padStart(2, "0")}h${String(date.getMinutes()).padStart(2, "0")}`;
-}
-
-function formatDateLongue(date) {
-  const jour = date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} à ${formatHeure(date)}`;
-}
-
-function formatDateCourte(date) {
-  return date.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-}
-
-function formatPrix(prix) {
-  const p = Number(prix) || 0;
-  return p <= 0 ? "Gratuit" : `${p.toLocaleString("fr-FR")} €`;
-}
-
-function budgetDe(evt) {
-  return Number(evt.prix) > 0 ? "payant" : "gratuit";
-}
-
-/* Retrouve la définition d'une option de filtre */
-function optionFiltre(cat, id) {
-  return FILTRES[cat].options.find(o => o.id === id);
-}
-
-/* Domaine d'un lien (ex. "www.restosducoeur.org") */
-function domaineDe(lien) {
-  try { return new URL(lien).hostname; } catch (e) { return ""; }
-}
-
-function lienValide(lien) {
-  try {
-    const u = new URL(lien);
-    return u.protocol === "http:" || u.protocol === "https:";
-  } catch (e) {
-    return false;
-  }
-}
-
-/* Tous les événements (départ + Supabase), y compris passés */
-function catalogue() {
-  return [...EVENEMENTS_INITIAUX, ...etat.ajoutes];
-}
-
-function evenementParId(id) {
-  return catalogue().find(e => String(e.id) === String(id));
-}
-
-/* Événements à venir (à partir d'aujourd'hui), triés par date */
-function evenementsAVenir() {
-  const debut = debutAujourdhui();
-  return catalogue()
-    .filter(e => dateDe(e.date) >= debut)
-    .sort((a, b) => dateDe(a.date) - dateDe(b.date));
-}
-
-/* L'événement correspond-il aux filtres de l'utilisateur ? */
-function correspondAuxFiltres(evt) {
-  const f = etat.filtres;
-  const ok = (cat, valeurs) => {
-    const sel = f[cat];
-    if (!Array.isArray(sel) || sel.length === 0) return true; // aucune restriction
-    return valeurs.some(v => sel.includes(v));
-  };
-  return ok("themes", evt.themes || [])
-    && ok("engagement", [evt.engagement])
-    && ok("budget", [budgetDe(evt)])
-    && ok("zone", [evt.zone]);
-}
-
-/* Événements affichés dans le calendrier et sur la carte */
-function evenementsVisibles() {
-  const liste = evenementsAVenir();
-  return etat.toutVoir ? liste : liste.filter(correspondAuxFiltres);
-}
-
-function estFavori(id) {
-  return etat.favoris.some(f => String(f) === String(id));
-}
-
-/* Petites pastilles (thématiques + prix) d'un événement */
-function badgesHTML(evt) {
-  const themes = (evt.themes || []).map(t => {
-    const o = optionFiltre("themes", t);
-    return o ? `<span class="chip"><i class="fa-solid ${o.icone}"></i>${esc(o.label)}</span>` : "";
-  }).join("");
-  const prix = `<span class="chip ${budgetDe(evt) === "gratuit" ? "chip-vert" : "chip-ambre"}">${esc(formatPrix(evt.prix))}</span>`;
-  return themes + prix;
-}
-
-/* ============================================================
-   3. NAVIGATION
-   ============================================================ */
-
-function afficherOnglet(nom) {
-  etat.onglet = nom;
-  $$(".vue").forEach(v => v.classList.toggle("active", v.id === `vue-${nom}`));
-  // L'espace organisateur dépend de l'onglet Profil dans la navigation
-  const ongletNav = nom === "organisateur" ? "profil" : nom;
-  $$(".nav-btn").forEach(b => b.classList.toggle("actif", b.dataset.onglet === ongletNav));
-  window.scrollTo(0, 0);
-
-  if (nom === "calendrier") renderCalendrier();
-  if (nom === "profil") renderProfil();
-  if (nom === "organisateur") renderOrga();
-  if (nom === "carte") {
-    initCarte();
-    // Leaflet doit recalculer sa taille quand son conteneur devient visible
-    setTimeout(() => {
-      if (carte) { carte.invalidateSize(); renderCarte(); }
-    }, 60);
-  }
-}
-
-function appliquerTiroir() {
-  $("#app").classList.toggle("tiroir-replie", !!etat.prefs.tiroirReplie);
-  // La carte change de largeur avec le tiroir
-  setTimeout(() => { if (carte) carte.invalidateSize(); }, 300);
-}
-
-/* ============================================================
-   4. ONBOARDING : COMPTE, QCM, RÉCAPITULATIF
-   ============================================================ */
-
-const ob = {
-  mode: "creation",   // "creation" (premier passage) ou "relance" (depuis le profil)
-  etapes: [],
-  index: 0,
-  compte: { prenom: "", email: "" },
-  reponses: {}
+// ---------- Stockage sur l'appareil (localStorage) ----------
+const CLE = "lilleasso";
+const ETAT_VIDE = {
+  connecte: false,
+  profil: { prenom: "", rappels: true },
+  filtres: { themes: [], types: [], budgets: [], zones: [] },
+  favoris: [],
+  abonnement: null,          // { formule: "mois" | "an", depuis: "2026-12-05" }
+  evenementsAjoutes: [],
+  menuReplie: false,
 };
+function charger() {
+  try { return { ...structuredClone(ETAT_VIDE), ...JSON.parse(localStorage.getItem(CLE) || "{}") }; }
+  catch { return structuredClone(ETAT_VIDE); }
+}
+let etat = charger();
+function sauver() {
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch { /* stockage refusé : le site marche quand même */ }
+}
 
-function demarrerOnboarding(mode) {
-  ob.mode = mode;
-  ob.etapes = mode === "creation" ? ["compte", ...ORDRE_QCM, "recap"] : [...ORDRE_QCM, "recap"];
-  ob.index = 0;
-  ob.compte = { prenom: etat.profil?.prenom || "", email: etat.profil?.email || "" };
-  // On part des filtres actuels (relance) ou de rien (création)
-  ob.reponses = {};
-  Object.keys(FILTRES).forEach(cat => {
-    ob.reponses[cat] = mode === "relance" ? [...(etat.filtres[cat] || [])] : [];
-  });
+const tousLesEvenements = () => [...EVENEMENTS, ...etat.evenementsAjoutes];
+const trouverEvenement = (id) => tousLesEvenements().find((e) => e.id === id);
+
+// Un événement correspond-il aux filtres ? (une catégorie sans case cochée ne filtre pas)
+function correspond(ev, f = etat.filtres) {
+  const okTheme = !f.themes.length || ev.filtres.themes.some((t) => f.themes.includes(t));
+  const okType = !f.types.length || f.types.includes(ev.filtres.type);
+  // prix non communiqué : l'événement n'est pas exclu
+  const okBudget = !f.budgets.length || ev.prix == null || f.budgets.includes(ev.prix ? "payant" : "gratuit");
+  const okZone = !f.zones.length || f.zones.includes("mel") || f.zones.includes(ev.filtres.zone);
+  return okTheme && okType && okBudget && okZone;
+}
+const evenementsVisibles = () =>
+  tousLesEvenements()
+    .filter((e) => e.date >= aujourdhuiISO() && correspond(e))
+    .sort((a, b) => (a.date + (a.heure || "")).localeCompare(b.date + (b.heure || "")));
+
+/* =========================================================
+   1. QCM D'ACCUEIL
+   ========================================================= */
+const QUESTIONS = [
+  { cle: "prenom", titre: "Votre prénom", aide: "Il reste sur cet appareil : pas de compte, pas de mot de passe." },
+  { cle: "themes", titre: "Quelles thématiques vous attirent ?", aide: "Choisissez-en une ou plusieurs.", options: THEMES },
+  { cle: "types", titre: "Quel type d'engagement ?", aide: "Une fois de temps en temps, ou chaque semaine ?", options: TYPES },
+  { cle: "budgets", titre: "Quel budget ?", aide: "Beaucoup d'événements sont gratuits.", options: BUDGETS },
+  { cle: "zones", titre: "Où voulez-vous participer ?", aide: "Toute la MEL inclut Lille.", options: ZONES },
+];
+let qcm = { etape: -1, prenom: "", filtres: structuredClone(ETAT_VIDE.filtres) };
+let sens = 1; // 1 = on avance, -1 = on recule (pour le sens de l'animation)
+
+// Première visite : écran de bienvenue (étape -1). Depuis le profil : directement la 1re question.
+function ouvrirQCM(depuisProfil = false) {
+  qcm = { etape: depuisProfil ? 0 : -1, prenom: etat.profil.prenom, filtres: structuredClone(etat.filtres) };
+  sens = 1;
   $("#app").hidden = true;
   $("#onboarding").hidden = false;
-  renderOnboarding();
+  afficherQCM();
 }
 
-function renderOnboarding() {
-  const etape = ob.etapes[ob.index];
-  $("#onboarding-progression").innerHTML = ob.etapes
-    .map((_, i) => `<span class="${i <= ob.index ? "fait" : ""}"></span>`).join("");
+function afficherQCM() {
+  const total = QUESTIONS.length + 1; // + l'étape de validation
+  const n = qcm.etape;
+  const accueil = n === -1;
+  $("#onboarding").classList.toggle("est-accueil", accueil);
+  $("#qcm-compteur").textContent = accueil ? "" : n < QUESTIONS.length ? `${n + 1} sur ${QUESTIONS.length}` : "Vérification";
+  $("#qcm-barre").style.width = `${(Math.max(n, 0) / (total - 1)) * 100}%`;
+  $("#qcm-precedent").style.visibility = n <= 0 ? "hidden" : "visible";
+  $("#qcm-precedent").textContent = "Précédent";
+  const zone = $("#qcm-contenu");
+  const anim = sens > 0 ? "glisse-avant" : "glisse-arriere";
 
-  const zone = $("#onboarding-contenu");
-
-  if (etape === "compte") {
-    zone.innerHTML = `
-      <h2>Bienvenue sur ${esc(APP_NAME)} !</h2>
-      <p class="intro">Trouvez un événement ponctuel ou un engagement régulier qui a du sens, près de chez vous à Lille et dans la métropole. Créez votre compte en 30 secondes.</p>
-      <form id="form-compte" novalidate>
-        <div class="champ">
-          <label for="ob-prenom">Prénom</label>
-          <input id="ob-prenom" type="text" maxlength="40" autocomplete="given-name" value="${esc(ob.compte.prenom)}" required />
-        </div>
-        <div class="champ">
-          <label for="ob-email">E-mail <small>(facultatif)</small></label>
-          <input id="ob-email" type="email" maxlength="80" autocomplete="email" value="${esc(ob.compte.email)}" />
-          <small>Compte de démonstration : les données restent dans ce navigateur.</small>
-        </div>
-        <div class="actions-onboarding">
-          <span></span>
-          <div class="droite">
-            <button class="btn btn-principal" type="submit">Commencer le questionnaire <i class="fa-solid fa-arrow-right"></i></button>
-          </div>
-        </div>
-      </form>`;
-    $("#ob-prenom").focus();
-    return;
-  }
-
-  if (etape === "recap") {
-    zone.innerHTML = `
-      <span class="etape-num">Dernière étape</span>
-      <h2>Vérifiez vos filtres</h2>
-      <p class="intro">Voici les filtres déduits de vos réponses. Cochez ou décochez avant d'accéder au site (vous pourrez les modifier à tout moment dans votre profil).</p>
-      <div class="recap">${groupesFiltresHTML(ob.reponses, "ob")}</div>
-      <p id="ob-erreur" class="msg-erreur" style="color: var(--rouge)" hidden>Gardez au moins une option cochée dans chaque catégorie.</p>
-      <div class="actions-onboarding">
-        <button class="btn btn-lien" type="button" data-ob="precedent"><i class="fa-solid fa-arrow-left"></i> Précédent</button>
-        <div class="droite">
-          <button class="btn btn-principal" type="button" data-ob="valider"><i class="fa-solid fa-check"></i> Valider et accéder au site</button>
-        </div>
-      </div>`;
-    return;
-  }
-
-  // Étape question : etape = clé de catégorie (themes, engagement, budget, zone)
-  const cat = FILTRES[etape];
-  const numQuestion = ORDRE_QCM.indexOf(etape) + 1;
-  const choix = ob.reponses[etape];
-  zone.innerHTML = `
-    <span class="etape-num">Question ${numQuestion} / ${ORDRE_QCM.length}</span>
-    <h2>${esc(cat.question)}</h2>
-    <p class="intro">Plusieurs réponses possibles.</p>
-    <div class="options-qcm">
-      ${cat.options.map(o => `
-        <button type="button" class="option-qcm ${choix.includes(o.id) ? "choisie" : ""}" data-ob-option="${esc(o.id)}" aria-pressed="${choix.includes(o.id)}">
-          <span class="icone-option"><i class="fa-solid ${o.icone}"></i></span>
-          <span>${esc(o.label)}</span>
-        </button>`).join("")}
-    </div>
-    <div class="actions-onboarding">
-      ${ob.index > 0
-        ? `<button class="btn btn-lien" type="button" data-ob="precedent"><i class="fa-solid fa-arrow-left"></i> Précédent</button>`
-        : (ob.mode === "relance" ? `<button class="btn btn-lien" type="button" data-ob="annuler">Annuler</button>` : "<span></span>")}
-      <div class="droite">
-        <button class="btn btn-secondaire" type="button" data-ob="tout">Tout me va</button>
-        <button class="btn btn-principal" type="button" data-ob="suivant" ${choix.length === 0 ? "disabled" : ""}>Suivant <i class="fa-solid fa-arrow-right"></i></button>
+  if (accueil) {
+    const aVenir = EVENEMENTS.filter((e) => e.date >= aujourdhuiISO());
+    const vitrine = aVenir.find((e) => e.image && !e.logo);
+    zone.innerHTML = `<div class="heros ${anim}">
+      <div class="heros-texte">
+        <span class="logo-mot"><img src="logo.svg" alt="" width="32" height="32" /> ${APP_NAME}</span>
+        <h1>Agir près de chez soi.</h1>
+        <p>Les événements associatifs de Lille et de la métropole, choisis selon vos envies en quatre questions.</p>
       </div>
+      <button type="button" class="heros-bouton" id="heros-commencer">Commencer</button>
+      <figure class="heros-photo">
+        ${vitrine ? `<img src="${echapper(vitrine.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}
+        <figcaption class="heros-pastille"><strong>${aVenir.length} événements</strong><span>à venir dans la métropole</span></figcaption>
+        ${vitrine ? `<span class="heros-credit">${echapper(vitrine.titre)} · Image : ${echapper(vitrine.credit || "")}</span>` : ""}
+      </figure>
     </div>`;
+    $("#heros-commencer").addEventListener("click", suivant);
+    $("#qcm-suivant").textContent = "Commencer";
+  } else if (n < QUESTIONS.length) {
+    const q = QUESTIONS[n];
+    if (q.cle === "prenom") {
+      zone.innerHTML = `<div class="${anim}">
+        <h2>${q.titre}</h2><p class="aide">${q.aide}</p>
+        <input id="qcm-prenom" class="champ-texte" maxlength="30" placeholder="Votre prénom" autocomplete="given-name" value="${echapper(qcm.prenom)}" />
+      </div>`;
+      const champ = $("#qcm-prenom");
+      champ.addEventListener("input", () => { qcm.prenom = champ.value; majSuivant(); });
+      champ.addEventListener("keydown", (e) => { if (e.key === "Enter" && qcm.prenom.trim()) suivant(); });
+      setTimeout(() => champ.focus(), 50);
+    } else {
+      zone.innerHTML = `<div class="${anim}">
+        <h2>${q.titre}</h2><p class="aide">${q.aide}</p>
+        <div class="options">${q.options.map((o) => `
+          <button type="button" class="option" data-valeur="${o.id}" aria-pressed="${qcm.filtres[q.cle].includes(o.id)}">
+            <span class="option-texte">${o.label}${o.detail ? `<small>${o.detail}</small>` : ""}</span>
+            <span class="coche"><i data-lucide="check"></i></span>
+          </button>`).join("")}
+        </div></div>`;
+      zone.querySelectorAll(".option").forEach((b) => b.addEventListener("click", () => {
+        const liste = qcm.filtres[q.cle];
+        const v = b.dataset.valeur;
+        qcm.filtres[q.cle] = liste.includes(v) ? liste.filter((x) => x !== v) : [...liste, v];
+        b.setAttribute("aria-pressed", qcm.filtres[q.cle].includes(v));
+        majSuivant();
+      }));
+    }
+    $("#qcm-suivant").textContent = "Suivant";
+  } else {
+    // Étape de validation obligatoire : récapitulatif à cases à cocher
+    zone.innerHTML = `<div class="${anim}">
+      <h2>Vos filtres, ${echapper(qcm.prenom.trim())}</h2>
+      <p class="aide">Vérifiez et ajustez vos choix avant d'accéder au site. Vous pourrez les changer à tout moment dans votre profil.</p>
+      ${casesFiltres(qcm.filtres, "recap")}
+      <p id="recap-erreur" class="message-erreur" hidden></p>
+    </div>`;
+    brancherCases(zone, qcm.filtres, majSuivant);
+    $("#qcm-suivant").textContent = "Valider";
+  }
+  icones();
+  majSuivant();
 }
 
-/* Cases à cocher groupées par catégorie (utilisé au récapitulatif et dans le profil) */
-function groupesFiltresHTML(selection, prefixe) {
-  return Object.keys(FILTRES).map(cat => `
-    <div class="groupe-filtres">
-      <h3>${esc(FILTRES[cat].titre)}</h3>
-      <div class="liste-cases">
-        ${FILTRES[cat].options.map(o => `
-          <label class="case">
-            <input type="checkbox" data-${prefixe}-cat="${esc(cat)}" value="${esc(o.id)}" ${(selection[cat] || []).includes(o.id) ? "checked" : ""} />
-            <span class="coche"><i class="fa-solid fa-check"></i></span>
-            <i class="fa-solid ${o.icone}"></i> ${esc(o.label)}
-          </label>`).join("")}
+function etapeValide() {
+  const n = qcm.etape;
+  if (n === -1) return true;
+  if (n === 0) return qcm.prenom.trim().length > 0;
+  if (n < QUESTIONS.length) return qcm.filtres[QUESTIONS[n].cle].length > 0;
+  return QUESTIONS.slice(1).every((q) => qcm.filtres[q.cle].length > 0);
+}
+function majSuivant() {
+  $("#qcm-suivant").disabled = !etapeValide();
+  const err = $("#recap-erreur");
+  if (err) {
+    const manque = QUESTIONS.slice(1).filter((q) => !qcm.filtres[q.cle].length).map((q) => NOMS_FILTRES[q.cle]);
+    err.hidden = !manque.length;
+    err.textContent = manque.length ? `Cochez au moins une case dans : ${manque.join(", ")}.` : "";
+  }
+}
+function suivant() {
+  if (!etapeValide()) return;
+  if (qcm.etape < QUESTIONS.length) { sens = 1; qcm.etape++; afficherQCM(); return; }
+  // Validation finale
+  etat.connecte = true;
+  etat.profil.prenom = qcm.prenom.trim().slice(0, 30);
+  etat.filtres = qcm.filtres;
+  sauver();
+  $("#onboarding").hidden = true;
+  ouvrirSite();
+  toast("Filtres enregistrés");
+}
+$("#qcm-suivant").addEventListener("click", suivant);
+$("#qcm-precedent").addEventListener("click", () => { if (qcm.etape > 0) { sens = -1; qcm.etape--; afficherQCM(); } });
+
+// Cases à cocher des filtres (réutilisées dans le récapitulatif et le profil)
+const NOMS_FILTRES = { themes: "Thématiques", types: "Type d'engagement", budgets: "Budget", zones: "Zone" };
+const GROUPES = [
+  { cle: "themes", icone: "heart", options: THEMES },
+  { cle: "types", icone: "repeat", options: TYPES },
+  { cle: "budgets", icone: "wallet", options: BUDGETS },
+  { cle: "zones", icone: "map-pin", options: ZONES },
+];
+function casesFiltres(filtres, prefixe) {
+  return GROUPES.map((g) => `
+    <div class="recap-groupe">
+      <h3>${NOMS_FILTRES[g.cle]}</h3>
+      <div class="cases">${g.options.map((o) => `
+        <label class="case"><input type="checkbox" data-groupe="${g.cle}" value="${o.id}" ${filtres[g.cle].includes(o.id) ? "checked" : ""} id="${prefixe}-${g.cle}-${o.id}" /> ${o.label}</label>`).join("")}
       </div>
     </div>`).join("");
 }
+function brancherCases(racine, filtres, apres) {
+  racine.querySelectorAll('input[type="checkbox"][data-groupe]').forEach((c) => c.addEventListener("change", () => {
+    const g = c.dataset.groupe;
+    filtres[g] = c.checked ? [...new Set([...filtres[g], c.value])] : filtres[g].filter((x) => x !== c.value);
+    apres();
+  }));
+}
 
-function brancherOnboarding() {
-  const zone = $("#onboarding-contenu");
+/* =========================================================
+   2. NAVIGATION
+   ========================================================= */
+/* Pages séparées : en-tête fixe avec les onglets en haut, une seule page affichée à la fois.
+   Les éléments en plus (en-tête, accueil, chiffres, « à la une », pied de page) sont créés ici
+   pour ne pas toucher à index.html. */
+// Sections affichées sur chaque page
+const PAGES = {
+  accueil: ["haut", "vue-engager", "vue-chiffres", "vue-une"],
+  calendrier: ["vue-calendrier"],
+  carte: ["vue-carte"],
+  profil: ["vue-profil"],
+  organisateur: ["vue-organisateur"],
+};
+let pageActive = "accueil";
+const SECTIONS = [
+  { id: "accueil", label: "Accueil" },
+  { id: "calendrier", label: "Calendrier" },
+  { id: "carte", label: "Carte" },
+  { id: "profil", label: "Profil" },
+];
+let siteConstruit = false;
+function construireSite() {
+  if (siteConstruit) return;
+  siteConstruit = true;
+  const app = $("#app");
+  const main = $("main.contenu");
 
-  // Formulaire de création de compte
-  zone.addEventListener("submit", e => {
-    if (e.target.id !== "form-compte") return;
+  const entete = document.createElement("header");
+  entete.className = "entete";
+  entete.innerHTML = `
+    <div class="entete-ligne">
+      <a href="#accueil" class="logo-mot entete-logo" data-aller="accueil"><img src="logo.svg" alt="" width="34" height="34" /> ${APP_NAME}</a>
+      <nav class="entete-nav" id="entete-nav" aria-label="Pages">
+        ${SECTIONS.map((s) => `<a href="#${s.id}" class="entete-lien" data-aller="${s.id}">${s.label}</a>`).join("")}
+        <a href="#organisateur" class="entete-bouton" data-aller="organisateur">Espace association</a>
+      </nav>
+      <button type="button" class="entete-burger" id="entete-burger" aria-expanded="false" aria-controls="entete-nav" aria-label="Ouvrir le menu"><i data-lucide="menu"></i></button>
+    </div>`;
+  app.insertBefore(entete, app.firstChild);
+
+  const heros = document.createElement("section");
+  heros.id = "haut";
+  heros.className = "section-heros";
+  main.insertBefore(heros, main.firstChild);
+
+  const engager = document.createElement("section");
+  engager.id = "vue-engager";
+  engager.className = "vue";
+  main.insertBefore(engager, $("#vue-calendrier"));
+
+  const chiffres = document.createElement("section");
+  chiffres.id = "vue-chiffres";
+  chiffres.className = "vue";
+  const une = document.createElement("section");
+  une.id = "vue-une";
+  une.className = "vue";
+  // Ordre : accueil, calendrier, carte, chiffres, à la une, espace association, profil
+  main.insertBefore(chiffres, $("#vue-profil"));
+  main.insertBefore(une, $("#vue-profil"));
+  main.insertBefore($("#vue-organisateur"), $("#vue-profil"));
+
+  const pied = document.createElement("footer");
+  pied.className = "pied";
+  pied.id = "pied";
+  app.insertBefore(pied, $(".barre-bas"));
+
+  // Clics sur les onglets et le logo de l'en-tête
+  entete.addEventListener("click", (e) => {
+    const lien = e.target.closest("a[data-aller]");
+    if (!lien) return;
     e.preventDefault();
-    const prenom = $("#ob-prenom").value.trim();
-    const email = $("#ob-email").value.trim();
-    const champ = $("#ob-prenom").closest(".champ");
-    if (!prenom) {
-      champ.classList.add("erreur");
-      if (!champ.querySelector(".msg-erreur")) {
-        champ.insertAdjacentHTML("beforeend", `<span class="msg-erreur">Indiquez votre prénom.</span>`);
-      }
-      return;
-    }
-    ob.compte = { prenom, email };
-    ob.index++;
-    renderOnboarding();
+    allerA(lien.dataset.aller);
   });
-
-  zone.addEventListener("click", e => {
-    // Choix d'une réponse du QCM
-    const opt = e.target.closest("[data-ob-option]");
-    if (opt) {
-      const cat = ob.etapes[ob.index];
-      const id = opt.dataset.obOption;
-      const liste = ob.reponses[cat];
-      const i = liste.indexOf(id);
-      if (i >= 0) liste.splice(i, 1); else liste.push(id);
-      renderOnboarding();
-      return;
-    }
-
-    const btn = e.target.closest("[data-ob]");
-    if (!btn) return;
-    const action = btn.dataset.ob;
-    const etape = ob.etapes[ob.index];
-
-    if (action === "tout") {
-      ob.reponses[etape] = FILTRES[etape].options.map(o => o.id);
-      ob.index++;
-      renderOnboarding();
-    } else if (action === "suivant") {
-      if (ob.reponses[etape].length === 0) return;
-      ob.index++;
-      renderOnboarding();
-    } else if (action === "precedent") {
-      if (etape === "recap") lireCasesRecap(); // garde les modifications faites au récap
-      ob.index = Math.max(0, ob.index - 1);
-      renderOnboarding();
-    } else if (action === "annuler") {
-      terminerOnboarding(false);
-    } else if (action === "valider") {
-      lireCasesRecap();
-      const vide = Object.keys(FILTRES).some(cat => ob.reponses[cat].length === 0);
-      if (vide) {
-        $("#ob-erreur").hidden = false;
-        return;
-      }
-      terminerOnboarding(true);
-    }
-  });
+  $("#entete-burger").addEventListener("click", () => basculerMenu());
+  heros.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
+  une.addEventListener("click", (e) => { const o = e.target.closest("[data-ouvrir]"); if (o) ouvrirFiche(o.dataset.ouvrir); });
+  window.addEventListener("scroll", () => entete.classList.toggle("defile", window.scrollY > 10), { passive: true });
 }
 
-/* Relit les cases cochées du récapitulatif */
-function lireCasesRecap() {
-  Object.keys(FILTRES).forEach(cat => {
-    ob.reponses[cat] = $$(`#onboarding-contenu input[data-ob-cat="${cat}"]:checked`).map(i => i.value);
-  });
+function basculerMenu(ouvrir) {
+  const entete = $(".entete");
+  const ouvert = ouvrir ?? !entete.classList.contains("menu-ouvert");
+  entete.classList.toggle("menu-ouvert", ouvert);
+  const b = $("#entete-burger");
+  b.setAttribute("aria-expanded", ouvert);
+  b.setAttribute("aria-label", ouvert ? "Fermer le menu" : "Ouvrir le menu");
+  b.innerHTML = `<i data-lucide="${ouvert ? "x" : "menu"}"></i>`;
+  icones();
 }
 
-function terminerOnboarding(enregistrer) {
-  if (enregistrer) {
-    if (ob.mode === "creation") {
-      etat.profil = { prenom: ob.compte.prenom, email: ob.compte.email, creeLe: new Date().toISOString() };
-      ecrire(CLES.profil, etat.profil);
-    }
-    etat.filtres = JSON.parse(JSON.stringify(ob.reponses));
-    ecrire(CLES.filtres, etat.filtres);
-  }
-  $("#onboarding").hidden = true;
+// Affiche le site (après le questionnaire ou au démarrage) et dessine toutes les sections
+function ouvrirSite() {
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual"; // toujours repartir de l'accueil
+  construireSite();
   $("#app").hidden = false;
-  if (enregistrer) {
-    afficherOnglet("calendrier");
-    toast(ob.mode === "creation" ? `Bienvenue ${etat.profil.prenom} ! Voici vos événements.` : "Filtres mis à jour.");
-  } else {
-    afficherOnglet("profil");
-  }
+  afficherHeros();
+  afficherEngager();
+  afficherCalendrier();
+  afficherCarte();
+  afficherChiffres();
+  afficherUne();
+  afficherOrganisateur();
+  afficherProfil();
+  afficherPied();
+  allerA("accueil");
+  if (!MOINS_ANIMATIONS) requestAnimationFrame(parallaxe);
+  icones();
 }
 
-/* ============================================================
-   5. ONGLET CALENDRIER
-   ============================================================ */
+// Affiche une page (et masque les autres), puis remonte en haut
+function allerA(page) {
+  if (!PAGES[page]) return;
+  basculerMenu(false);
+  pageActive = page;
+  const visibles = new Set(PAGES[page]);
+  Object.values(PAGES).flat().forEach((id) => (document.getElementById(id).hidden = !visibles.has(id)));
+  document.querySelectorAll(".entete [data-aller]").forEach((a) => {
+    const actif = a.dataset.aller === page;
+    a.classList.toggle("actif", actif);
+    if (actif) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  afficherPied();
+  window.scrollTo({ top: 0, behavior: "instant" });
+  // La carte doit recalculer sa taille quand elle redevient visible
+  if (page === "carte" && carte) setTimeout(() => carte.invalidateSize(), 50);
+}
 
-/* Une ligne d'événement (calendrier et favoris) */
-function evtItemHTML(evt, avecDate = false) {
-  const d = dateDe(evt.date);
-  const heure = avecDate
-    ? `<span class="evt-heure">${esc(formatDateCourte(d))}<br /><small>${esc(formatHeure(d))}</small></span>`
-    : `<span class="evt-heure">${esc(formatHeure(d))}</span>`;
+// Redessine les sections qui dépendent des filtres ou des favoris
+function rafraichir() {
+  afficherHeros();
+  afficherCalendrier();
+  afficherChiffres();
+  afficherUne();
+  afficherProfil();
+}
+function rafraichirTout() {
+  rafraichir();
+  afficherCarte();
+}
+
+// L'ancien menu latéral et la barre du bas restent dans index.html mais sont masqués (voir style.css) :
+// la navigation passe par les onglets de l'en-tête.
+
+/* =========================================================
+   3. ONGLET CALENDRIER
+   ========================================================= */
+const PAR_JOUR = 3;            // au-delà : bouton « Montrer plus »
+const joursDeplies = new Set();
+let jourActif = null;
+
+// Image de l'événement (photo publiée par la page source) ou, à défaut, pastille du thème
+function vignette(ev, classe = "vignette") {
+  const t = themeDe(ev.filtres.themes[0]);
+  return `<span class="${classe}${ev.logo ? " est-logo" : ""}" style="--teinte:${t.couleur}"><i data-lucide="${t.icone}"></i>${ev.image
+    ? `<img src="${echapper(ev.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}</span>`;
+}
+
+function etiquettes(ev) {
   return `
-    <button type="button" class="evt-item" data-ouvrir="${esc(evt.id)}">
-      ${heure}
-      <span class="evt-infos">
-        <span class="evt-titre">${esc(evt.titre)}</span>
-        <span class="evt-meta"><i class="fa-solid fa-location-dot"></i> ${esc(evt.quartier)} · ${esc(evt.asso)}</span>
-        <span class="evt-badges">${badgesHTML(evt)}</span>
+    ${ev.filtres.themes.map((t) => `<span class="etiquette"><span class="point" style="background:${themeDe(t).couleur}"></span>${themeDe(t).label}</span>`).join("")}
+    <span class="etiquette ${ev.prix === 0 ? "etiquette-gratuit" : ""}">${prixTexte(ev.prix)}</span>
+    ${ev.recurrence ? `<span class="etiquette"><i data-lucide="repeat"></i> ${echapper(ev.recurrence)}</span>` : ev.filtres.type === "regulier" ? `<span class="etiquette">Régulier</span>` : ""}
+    ${ev.ajoute ? `<span class="etiquette etiquette-ajout">Ajouté par vous</span>` : ""}`;
+}
+function ligneEvenement(ev) {
+  return `
+    <button type="button" class="evenement" data-ouvrir="${ev.id}">
+      ${vignette(ev)}
+      <span class="evenement-corps">
+        <span class="evenement-heure">${ev.heure ? heureTexte(ev.heure) + (ev.heureFin ? ` – ${heureTexte(ev.heureFin)}` : "") : "Horaire à confirmer"}</span>
+        <span class="evenement-titre">${echapper(ev.titre)}</span>
+        <span class="evenement-asso">${echapper(ev.quartier)} · ${echapper(ev.asso)}</span>
+        <span class="evenement-meta">${etiquettes(ev)}</span>
       </span>
-      ${estFavori(evt.id) ? `<i class="fa-solid fa-heart evt-fav" title="Dans vos favoris"></i>` : ""}
+      ${etat.favoris.includes(ev.id) ? `<span class="evenement-coeur" aria-label="Favori"><i data-lucide="heart" fill="currentColor"></i></span>` : `<i data-lucide="chevron-right" class="chevron"></i>`}
     </button>`;
 }
 
-/* Pastilles des filtres actifs au-dessus du calendrier */
-function renderChipsFiltres() {
-  const zone = $("#calendrier-filtres");
-  if (etat.toutVoir) {
-    zone.innerHTML = `<span class="chip chip-ambre"><i class="fa-solid fa-eye"></i> Tous les événements (filtres ignorés)</span>`;
-    return;
-  }
-  const chips = [];
-  Object.keys(FILTRES).forEach(cat => {
-    const sel = etat.filtres[cat] || [];
-    // Une catégorie entièrement cochée ne restreint rien : on ne l'affiche pas
-    if (sel.length === 0 || sel.length === FILTRES[cat].options.length) return;
-    sel.forEach(id => {
-      const o = optionFiltre(cat, id);
-      if (o) chips.push(`<span class="chip chip-gris"><i class="fa-solid ${o.icone}"></i> ${esc(o.label)}</span>`);
-    });
-  });
-  zone.innerHTML = chips.length
-    ? chips.join("") + ` <button class="btn btn-lien" type="button" data-aller="profil">Modifier</button>`
-    : `<span class="chip chip-gris">Aucun filtre restrictif</span> <button class="btn btn-lien" type="button" data-aller="profil">Modifier</button>`;
-}
-
-function renderCalendrier() {
-  renderChipsFiltres();
-  $("#toggle-tout-voir").checked = etat.toutVoir;
-
+function afficherCalendrier() {
   const liste = evenementsVisibles();
-  const zone = $("#liste-calendrier");
+  const parDate = {};
+  liste.forEach((e) => (parDate[e.date] ||= []).push(e));
+  const dates = Object.keys(parDate);
+  if (!dates.includes(jourActif)) jourActif = dates[0] || null;
+  $("#calendrier-resume").textContent = liste.length
+    ? `${liste.length} événement${liste.length > 1 ? "s" : ""} à venir selon vos filtres`
+    : "";
 
-  // Chargement depuis la base en cours
-  if (etat.chargement && liste.length === 0) {
-    zone.innerHTML = `<div class="bloc vide"><span class="chargement fonce"></span><p>Chargement des événements…</p></div>`;
-    return;
-  }
+  // Barre des jours à faire défiler (façon Doctolib)
+  let moisPrecedent = "";
+  $("#jours").innerHTML = dates.map((d) => {
+    const date = dateDe(d);
+    const mois = date.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
+    const nouveauMois = mois !== moisPrecedent;
+    moisPrecedent = mois;
+    return `${nouveauMois ? `<span class="jours-mois">${mois}</span>` : ""}
+      <button type="button" class="jour-puce" data-aller-jour="${d}" aria-pressed="${d === jourActif}">
+        <span>${date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")}</span>
+        <strong>${date.getDate()}</strong>
+        <span class="jour-points">${parDate[d].slice(0, 3).map(() => "<i></i>").join("")}</span>
+      </button>`;
+  }).join("");
+  $("#jours").hidden = !dates.length;
 
-  // La base n'a pas répondu
-  if (etat.erreurChargement && liste.length === 0) {
-    zone.innerHTML = `
-      <div class="bloc vide">
-        <i class="fa-solid fa-plug-circle-xmark"></i>
-        <p>${esc(etat.erreurChargement)}</p>
-        <button class="btn btn-secondaire" type="button" data-action="recharger">Réessayer</button>
-      </div>`;
-    return;
-  }
-
-  // Aucun événement publié du tout
-  if (evenementsAVenir().length === 0) {
-    zone.innerHTML = `
-      <div class="bloc vide">
-        <i class="fa-regular fa-calendar-plus"></i>
-        <p>Aucun événement à venir pour l'instant.<br />Vous êtes une association ? Publiez le premier depuis votre profil.</p>
-        <button class="btn btn-secondaire" type="button" data-action="espace-orga">Espace Association</button>
-      </div>`;
-    return;
-  }
-
-  if (liste.length === 0) {
-    zone.innerHTML = `
-      <div class="bloc vide">
-        <i class="fa-regular fa-calendar-xmark"></i>
-        <p>Aucun événement à venir ne correspond à vos filtres.</p>
-        <button class="btn btn-secondaire" type="button" data-action="tout-voir">Voir tous les événements</button>
-      </div>`;
-    return;
-  }
-
-  // Regroupement par jour
-  const parJour = new Map();
-  liste.forEach(evt => {
-    const cle = cleJour(dateDe(evt.date));
-    if (!parJour.has(cle)) parJour.set(cle, []);
-    parJour.get(cle).push(evt);
-  });
-
-  const limite = Number(etat.prefs.parDate) || 3;
-  let html = "";
-  parJour.forEach((evts, cle) => {
-    const d = dateDe(`${cle}T00:00`);
-    const ecart = joursDepuisAujourdhui(d);
-    const relatif = ecart === 0 ? "Aujourd'hui" : ecart === 1 ? "Demain" : "";
-    const visibles = evts.slice(0, limite);
-    const caches = evts.slice(limite);
-    const ouvert = etat.datesDepliees.has(cle);
-
-    html += `
-      <article class="carte-date">
-        <div class="carte-date-jour">
-          <span class="nom-jour">${esc(d.toLocaleDateString("fr-FR", { weekday: "short" }))}</span>
-          <span class="num-jour">${d.getDate()}</span>
-          <span class="mois">${esc(d.toLocaleDateString("fr-FR", { month: "short", year: "numeric" }))}</span>
-          ${relatif ? `<span class="relatif">${relatif}</span>` : ""}
+  $("#calendrier-liste").innerHTML = dates.length ? dates.map((d) => {
+    const evs = parDate[d];
+    const deplie = joursDeplies.has(d);
+    const montres = deplie ? evs : evs.slice(0, PAR_JOUR);
+    return `
+      <section class="jour" id="jour-${d}">
+        <h2 class="jour-titre">${majuscule(formaterDate(d))} <span>${evs.length} événement${evs.length > 1 ? "s" : ""}</span></h2>
+        <div class="jour-liste">
+          ${montres.map(ligneEvenement).join("")}
+          ${evs.length > PAR_JOUR ? `<button type="button" class="montrer-plus" data-jour="${d}" aria-expanded="${deplie}">
+            ${deplie ? "Montrer moins" : `Montrer plus (${evs.length - PAR_JOUR})`} <i data-lucide="chevron-down"></i></button>` : ""}
         </div>
-        <div class="carte-date-evts">
-          ${visibles.map(e => evtItemHTML(e)).join("")}
-          ${caches.length ? `
-            <div class="evts-caches ${ouvert ? "ouvert" : ""}">${caches.map(e => evtItemHTML(e)).join("")}</div>
-            <button type="button" class="btn-montrer-plus ${ouvert ? "ouvert" : ""}" data-montrer-plus="${cle}" aria-expanded="${ouvert}">
-              ${ouvert ? "Montrer moins" : `Montrer plus (${caches.length})`}<i class="fa-solid fa-chevron-down"></i>
-            </button>` : ""}
-        </div>
-      </article>`;
-  });
-  zone.innerHTML = html;
-}
-
-/* Fait clignoter un événement (après publication) */
-function surlignerEvenement(id) {
-  const el = document.querySelector(`#liste-calendrier [data-ouvrir="${CSS.escape(String(id))}"]`);
-  if (!el) return;
-  const cache = el.closest(".evts-caches");
-  if (cache && !cache.classList.contains("ouvert")) {
-    const btn = cache.parentElement.querySelector("[data-montrer-plus]");
-    if (btn) btn.click();
-  }
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
-  el.classList.add("flash");
-  setTimeout(() => el.classList.remove("flash"), 2600);
-}
-
-/* ============================================================
-   6. FICHE ÉVÉNEMENT ET FAVORIS
-   ============================================================ */
-
-function ficheHTML(evt) {
-  const d = dateDe(evt.date);
-  const eng = optionFiltre("engagement", evt.engagement);
-  const fav = estFavori(evt.id);
-  return `
-    <div class="fiche-bandeau">
-      <div class="chips">${badgesHTML(evt)}</div>
-      <h2 id="modal-titre">${esc(evt.titre)}</h2>
-      <p class="fiche-asso"><i class="fa-solid fa-people-group"></i> ${esc(evt.asso)}</p>
-    </div>
-    <div class="fiche-corps">
-      <ul class="fiche-infos">
-        <li><i class="fa-regular fa-calendar"></i><span>${esc(formatDateLongue(d))}</span></li>
-        <li><i class="fa-solid fa-location-dot"></i><span>${esc(evt.lieu)}<br /><small>${esc(evt.quartier)}</small></span></li>
-        <li><i class="fa-solid fa-ticket"></i><span>${esc(formatPrix(evt.prix))}</span></li>
-        ${eng ? `<li><i class="fa-solid ${eng.icone}"></i><span>Engagement ${esc(eng.label.toLowerCase())}</span></li>` : ""}
-      </ul>
-      <p class="fiche-description">${esc(evt.description)}</p>
-      <div class="fiche-actions">
-        <button type="button" class="btn btn-secondaire btn-favori ${fav ? "actif" : ""}" data-favori="${esc(evt.id)}">
-          <i class="fa-${fav ? "solid" : "regular"} fa-heart"></i> ${fav ? "Dans vos favoris" : "Ajouter aux favoris"}
-        </button>
-        ${lienValide(evt.lien) ? `
-        <a class="btn btn-principal" href="${esc(evt.lien)}" target="_blank" rel="noopener noreferrer">
-          S'inscrire / Voir sur le site officiel <i class="fa-solid fa-arrow-up-right-from-square"></i>
-        </a>` : `<span class="btn btn-principal" aria-disabled="true" style="opacity:.5">Lien officiel indisponible</span>`}
-      </div>
-      <p class="fiche-note">L'inscription et l'éventuel paiement se font sur le site de l'organisateur.</p>
-      ${peutSupprimer(evt) ? `
-      <p style="text-align:center; margin:12px 0 0">
-        <button type="button" class="btn btn-danger" data-supprimer-evt="${esc(evt.id)}">
-          <i class="fa-solid fa-trash"></i> Supprimer${etat.estAdmin && evt.owner_id !== etat.utilisateurId ? " (administrateur)" : ""}
-        </button>
-      </p>` : ""}
+      </section>`;
+  }).join("") : `
+    <div class="vide">
+      <p>Aucun événement à venir ne correspond à vos filtres. Vous pouvez les modifier dans l'onglet Profil.</p>
     </div>`;
+  icones();
+}
+$("#calendrier-liste").addEventListener("click", (e) => {
+  const ouvrir = e.target.closest("[data-ouvrir]");
+  if (ouvrir) return ouvrirFiche(ouvrir.dataset.ouvrir);
+  const plus = e.target.closest("[data-jour]");
+  if (plus) { const d = plus.dataset.jour; joursDeplies.has(d) ? joursDeplies.delete(d) : joursDeplies.add(d); afficherCalendrier(); }
+});
+$("#jours").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-aller-jour]");
+  if (!b) return;
+  jourActif = b.dataset.allerJour;
+  $("#jours").querySelectorAll(".jour-puce").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  const cible = document.getElementById(`jour-${jourActif}`);
+  const haut = $("#jours").getBoundingClientRect().height + $(".entete").getBoundingClientRect().height + 16;
+  window.scrollTo({ top: cible.getBoundingClientRect().top + window.scrollY - haut, behavior: "smooth" });
+});
+
+/* =========================================================
+   4. ONGLET CARTE (Leaflet + OpenStreetMap)
+   ========================================================= */
+let carte = null;
+let calqueMarqueurs = null;
+let carteTheme = null;      // filtre rapide par thème (null = tous)
+let carteActif = null;      // événement affiché dans l'aperçu
+const marqueurs = {};
+
+function iconeMarqueur(ev, actif) {
+  const t = themeDe(ev.filtres.themes[0]);
+  return L.divIcon({
+    className: "",
+    html: `<div class="marqueur${actif ? " actif" : ""}" style="--teinte:${t.couleur}"><i data-lucide="${t.icone}"></i></div>`,
+    iconSize: [36, 36], iconAnchor: [18, 18],
+  });
 }
 
-/* L'utilisateur peut-il supprimer cet événement ? (auteur ou admin, événements de la base uniquement) */
-function peutSupprimer(evt) {
-  if (!evt || !evt.owner_id) return false;
-  return etat.estAdmin || (!!etat.utilisateurId && evt.owner_id === etat.utilisateurId);
+function afficherCarte(recadrer = true) {
+  const visibles = evenementsVisibles();
+  const themesPresents = THEMES.filter((t) => visibles.some((e) => e.filtres.themes.includes(t.id)));
+  if (carteTheme && !themesPresents.some((t) => t.id === carteTheme)) carteTheme = null;
+  const liste = carteTheme ? visibles.filter((e) => e.filtres.themes.includes(carteTheme)) : visibles;
+  $("#carte-resume").textContent = `${liste.length} événement${liste.length > 1 ? "s" : ""} sur la carte`;
+
+  // Filtres rapides par thème
+  $("#carte-filtres").innerHTML = themesPresents.length > 1 ? `
+    <button type="button" class="puce${carteTheme ? "" : " active"}" data-theme="">Tous</button>
+    ${themesPresents.map((t) => `<button type="button" class="puce${carteTheme === t.id ? " active" : ""}" data-theme="${t.id}">
+      <span class="point" style="background:${t.couleur}"></span>${t.label}</button>`).join("")}` : "";
+
+  if (typeof L === "undefined") {
+    $("#carte").innerHTML = `<div class="vide"><p>La carte n'a pas pu se charger (connexion Internet nécessaire).</p></div>`;
+    icones();
+    return;
+  }
+  if (!carte) {
+    carte = L.map("carte", { zoomControl: false, attributionControl: true }).setView([50.6292, 3.0573], 13);
+    L.control.zoom({ position: "topright" }).addTo(carte);
+    // Fond OpenStreetMap (gratuit, sans clé), adouci en CSS pour un rendu sobre
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(carte);
+    calqueMarqueurs = L.layerGroup().addTo(carte);
+    carte.on("click", () => fermerApercu());
+  }
+  calqueMarqueurs.clearLayers();
+  Object.keys(marqueurs).forEach((k) => delete marqueurs[k]);
+  liste.forEach((ev) => {
+    marqueurs[ev.id] = L.marker([ev.lat, ev.lng], { icon: iconeMarqueur(ev, ev.id === carteActif), title: ev.titre, keyboard: true })
+      .on("click", () => ouvrirApercu(ev.id))
+      .addTo(calqueMarqueurs);
+  });
+  if (carteActif && !marqueurs[carteActif]) fermerApercu();
+  setTimeout(() => {
+    carte.invalidateSize();
+    if (recadrer && liste.length) carte.fitBounds(L.latLngBounds(liste.map((e) => [e.lat, e.lng])), { padding: [60, 60], maxZoom: 14 });
+    icones();
+  }, 50);
+  icones();
 }
 
+// Aperçu en bas de la carte au clic sur un marqueur
+function ouvrirApercu(id) {
+  const ev = trouverEvenement(id);
+  if (!ev) return;
+  const ancien = carteActif;
+  carteActif = id;
+  [ancien, id].forEach((k) => { const m = marqueurs[k]; if (m) m.setIcon(iconeMarqueur(trouverEvenement(k), k === id)); });
+  carte.panTo([ev.lat, ev.lng], { animate: true });
+  const a = $("#carte-apercu");
+  a.innerHTML = `
+    <button type="button" class="apercu" data-ouvrir="${ev.id}">
+      ${vignette(ev, "apercu-image")}
+      <span class="apercu-corps">
+        <span class="evenement-heure">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })}${ev.heure ? ` · ${heureTexte(ev.heure)}` : ""}</span>
+        <span class="evenement-titre">${echapper(ev.titre)}</span>
+        <span class="evenement-asso">${echapper(ev.quartier)} · ${prixTexte(ev.prix)}</span>
+        <span class="apercu-lien">Voir la fiche <i data-lucide="chevron-right"></i></span>
+      </span>
+    </button>
+    <button type="button" class="apercu-fermer" data-fermer-apercu aria-label="Fermer l'aperçu"><i data-lucide="x"></i></button>`;
+  a.hidden = false;
+  icones();
+}
+function fermerApercu() {
+  const ancien = carteActif;
+  carteActif = null;
+  $("#carte-apercu").hidden = true;
+  const m = marqueurs[ancien];
+  if (m) { m.setIcon(iconeMarqueur(trouverEvenement(ancien), false)); icones(); }
+}
+$("#carte-cadre").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ouvrir]");
+  if (b) return ouvrirFiche(b.dataset.ouvrir);
+  if (e.target.closest("[data-fermer-apercu]")) return fermerApercu();
+});
+$("#carte-filtres").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-theme]");
+  if (!b) return;
+  carteTheme = b.dataset.theme || null;
+  fermerApercu();
+  afficherCarte();
+});
+
+/* =========================================================
+   5. FICHE ÉVÉNEMENT (fenêtre modale)
+   ========================================================= */
+let elementAvantModale = null;
 function ouvrirFiche(id) {
-  const evt = evenementParId(id);
-  if (!evt) return;
-  ouvrirModal(ficheHTML(evt));
+  const ev = trouverEvenement(id);
+  if (!ev) return;
+  elementAvantModale = document.activeElement;
+  const favori = etat.favoris.includes(ev.id);
+  const horaire = ev.heure ? ` · ${heureTexte(ev.heure)}${ev.heureFin ? ` – ${heureTexte(ev.heureFin)}` : ""}` : " · horaire à confirmer";
+  $("#modale-contenu").innerHTML = `
+    ${ev.image ? `<figure class="modale-photo${ev.logo ? " est-logo" : ""}">
+        <img src="${echapper(ev.image)}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" />
+        ${ev.credit ? `<figcaption>${ev.logo ? "Logo" : "Image"} : ${echapper(ev.credit)}</figcaption>` : ""}
+      </figure>` : ""}
+    <div class="evenement-meta">${etiquettes(ev)}</div>
+    <h2 id="modale-titre">${echapper(ev.titre)}</h2>
+    <p class="asso">${echapper(ev.asso)}</p>
+    <p class="description">${echapper(ev.description)}</p>
+    <ul class="infos">
+      <li><i data-lucide="calendar-days"></i><span><strong>${formaterDate(ev.date)}</strong>${horaire}</span></li>
+      <li><i data-lucide="map-pin"></i><span>${echapper(ev.lieu)}${ev.quartier ? ` (${echapper(ev.quartier)})` : ""}</span></li>
+      <li><i data-lucide="ticket"></i><span>${prixTexte(ev.prix)}</span></li>
+    </ul>
+    <div class="modale-actions">
+      ${ev.lien ? `<a class="bouton bouton-principal" href="${echapper(ev.lien)}" target="_blank" rel="noopener noreferrer">S'inscrire sur le site officiel</a>` : ""}
+      <button type="button" class="bouton bouton-secondaire" id="bouton-favori" aria-pressed="${favori}">
+        <i data-lucide="heart" ${favori ? 'fill="currentColor"' : ""} style="color:var(--accent)"></i> ${favori ? "Retirer des favoris" : "Ajouter aux favoris"}
+      </button>
+    </div>
+    ${ev.source ? `<p class="source">Source : <a href="${echapper(ev.source)}" target="_blank" rel="noopener noreferrer">${echapper(new URL(ev.source).hostname.replace(/^www\./, ""))}</a>. Vérifiez sur le site officiel avant de vous déplacer.</p>` : ""}
+    ${ev.ajoute ? `<p class="source">Événement ajouté depuis l'espace association de cet appareil.</p>` : ""}`;
+  $("#bouton-favori").addEventListener("click", () => { basculerFavori(ev.id); ouvrirFiche(ev.id); });
+  $("#modale").hidden = false;
+  document.body.style.overflow = "hidden";
+  icones();
+  $(".modale-boite").focus();
 }
+function fermerFiche() {
+  if ($("#modale").hidden) return;
+  $("#modale").hidden = true;
+  document.body.style.overflow = "";
+  elementAvantModale?.focus?.();
+  rafraichir();
+}
+$("#modale").addEventListener("click", (e) => { if (e.target.closest("[data-fermer]")) fermerFiche(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermerFiche(); });
 
 function basculerFavori(id) {
-  if (estFavori(id)) {
-    etat.favoris = etat.favoris.filter(f => String(f) !== String(id));
-    toast("Retiré des favoris");
-  } else {
-    etat.favoris.push(String(id));
-    toast("Ajouté aux favoris ❤");
-  }
-  ecrire(CLES.favoris, etat.favoris);
-
-  // Mise à jour de la fiche ouverte et des vues
-  const evt = evenementParId(id);
-  if (evt && !$("#modal").hidden && $(`#modal [data-favori="${CSS.escape(String(id))}"]`)) {
-    $("#modal-contenu").innerHTML = ficheHTML(evt);
-  }
-  rafraichirVues();
+  const ajoute = !etat.favoris.includes(id);
+  etat.favoris = ajoute ? [...etat.favoris, id] : etat.favoris.filter((x) => x !== id);
+  sauver();
+  toast(ajoute ? "Ajouté aux favoris" : "Retiré des favoris");
 }
 
-/* Re-dessine les vues qui dépendent des données */
-function rafraichirVues() {
-  if (etat.onglet === "calendrier") renderCalendrier();
-  if (etat.onglet === "profil") renderProfil();
-  if (etat.onglet === "organisateur") renderListeMesEvenements();
-  renderCarte();
-}
+/* =========================================================
+   6. ONGLET PROFIL & PARAMÈTRES
+   ========================================================= */
+let confirmerDeconnexion = false;
+/* =========================================================
+   ANIMATIONS (inspirées des modèles Wix) :
+   apparition au défilement, compteurs, parallaxe des photos, diaporama de l'accueil.
+   Désactivées si l'appareil demande moins d'animations.
+   ========================================================= */
+const MOINS_ANIMATIONS = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+let diapoActive = 0;
+setInterval(() => {
+  const d = document.querySelectorAll("#haut .heros-diapo");
+  if (d.length < 2 || MOINS_ANIMATIONS || document.hidden) return;
+  diapoActive = (diapoActive + 1) % d.length;
+  d.forEach((x, i) => x.classList.toggle("actif", i === diapoActive));
+}, 5000);
 
-/* ============================================================
-   7. ONGLET CARTE (LEAFLET)
-   ============================================================ */
+// Quel effet pour quels éléments (fondu + zoom, glissement, rideau, montée, volets)
+const ANIMATIONS = [
+  [".heros-texte, .heros-bouton, .heros-photo", "zoom"],
+  [".vue-entete", "glisse"],
+  [".damier-photo, .damier-texte, .une-photo", "rideau"],
+  [".chiffre", "barre"],
+  [".grand-chiffre, .une-carte, .jour, .carte-cadre, #organisateur-contenu > *, #profil-contenu > *, .pied-bloc, .engager-action", "monte"],
+  [".pied-photo", "volets"],
+];
+const dejaVus = new Set(); // pour ne pas rejouer l'animation quand une section est redessinée
+const cleAnim = (el) => {
+  const parent = el.closest("[id]");
+  return `${parent?.id}|${el.className}|${[...el.parentNode.children].indexOf(el)}`;
+};
+const observateurAnim = !MOINS_ANIMATIONS && "IntersectionObserver" in window && new IntersectionObserver((entrees) => {
+  entrees.forEach((en) => {
+    if (!en.isIntersecting) return;
+    observateurAnim.unobserve(en.target);
+    en.target.classList.add("vu");
+    dejaVus.add(en.target.dataset.cle);
+    en.target.querySelectorAll(".damier-chiffre, .grand-chiffre strong, .chiffre strong").forEach(compter);
+    if (en.target.matches(".chiffre")) compter(en.target.querySelector("strong"));
+  });
+}, { rootMargin: "0px 0px -12% 0px" });
 
-let carte = null;
-let coucheMarqueurs = null;
-
-function initCarte() {
-  if (carte) return;
-  const conteneur = $("#carte");
-  if (typeof L === "undefined") {
-    conteneur.innerHTML = `<div class="carte-erreur"><p><i class="fa-solid fa-wifi"></i><br />La carte n'a pas pu se charger.<br />Vérifiez votre connexion internet puis rechargez la page.</p></div>`;
-    return;
-  }
-  carte = L.map(conteneur, { zoomControl: true }).setView(CONFIG.centreLille, CONFIG.zoomInitial);
-
-  // Fond de carte CARTO "Voyager" (données OpenStreetMap), sans clé d'API
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-    subdomains: "abcd",
-    maxZoom: 19
-  }).addTo(carte);
-
-  coucheMarqueurs = L.layerGroup().addTo(carte);
-}
-
-function iconeMarqueur(evt) {
-  const theme = optionFiltre("themes", (evt.themes || [])[0]) || FILTRES.themes.options[0];
-  return L.divIcon({
-    className: "icone-vide",
-    html: `<div class="marqueur ${estFavori(evt.id) ? "favori" : ""}" style="background:${theme.couleur}"><i class="fa-solid ${theme.icone}"></i></div>`,
-    iconSize: [38, 38],
-    iconAnchor: [19, 38]
+function marquerAnimations() {
+  if (!observateurAnim) return;
+  ANIMATIONS.forEach(([selecteur, effet]) => {
+    document.querySelectorAll(`#app ${selecteur.split(", ").join(", #app ")}`).forEach((el) => {
+      if (el.dataset.anim) return;
+      el.dataset.anim = effet;
+      el.dataset.cle = cleAnim(el);
+      if (dejaVus.has(el.dataset.cle)) { el.classList.add("vu", "sans-transition"); return; }
+      // léger décalage entre éléments voisins (effet « en cascade »)
+      const rang = [...el.parentNode.children].filter((x) => x.matches(selecteur)).indexOf(el);
+      el.style.setProperty("--delai", `${Math.min(rang, 4) * 120}ms`);
+      observateurAnim.observe(el);
+    });
   });
 }
+// Marque automatiquement les éléments ajoutés à chaque fois qu'une section est redessinée
+let marquagePrevu = false;
+new MutationObserver(() => {
+  if (marquagePrevu) return;
+  marquagePrevu = true;
+  setTimeout(() => { marquagePrevu = false; marquerAnimations(); }, 0);
+}).observe($("#app"), { childList: true, subtree: true });
 
-function renderCarte() {
-  if (!carte || !coucheMarqueurs) return;
-  coucheMarqueurs.clearLayers();
-  const liste = evenementsVisibles().filter(e => Number.isFinite(Number(e.lat)) && Number.isFinite(Number(e.lng)));
-  liste.forEach(evt => {
-    const m = L.marker([Number(evt.lat), Number(evt.lng)], { icon: iconeMarqueur(evt), title: evt.titre });
-    m.bindTooltip(`<strong>${esc(evt.titre)}</strong><br />${esc(formatDateCourte(dateDe(evt.date)))} · ${esc(formatHeure(dateDe(evt.date)))}`, { direction: "top", offset: [0, -36] });
-    m.on("click", () => ouvrirFiche(evt.id));
-    coucheMarqueurs.addLayer(m);
+// Compteur qui monte de 0 jusqu'au chiffre affiché (garde les espaces et le « % »)
+function compter(el) {
+  if (!el || el.dataset.compte) return;
+  el.dataset.compte = "1";
+  const texte = el.textContent.trim();
+  const cible = Number(texte.replace(/[^\d]/g, ""));
+  if (!cible) return;
+  const suffixe = texte.includes("%") ? " %" : "";
+  const debut = performance.now();
+  const duree = 1600;
+  const etape = (t) => {
+    const p = Math.min((t - debut) / duree, 1);
+    const v = Math.round(cible * (1 - Math.pow(1 - p, 3)));
+    el.textContent = v.toLocaleString("fr-FR").replace(/ /g, " ") + suffixe;
+    if (p < 1) requestAnimationFrame(etape);
+    else el.textContent = texte;
+  };
+  requestAnimationFrame(etape);
+}
+
+// Parallaxe : les photos glissent un peu moins vite que la page
+let parallaxePrevue = false;
+function parallaxe() {
+  parallaxePrevue = false;
+  const h = window.innerHeight;
+  document.querySelectorAll("#app .damier-photo img, #app .pied-photo img").forEach((img) => {
+    const r = img.parentNode.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > h) return;
+    const p = (r.top + r.height / 2 - h / 2) / h; // -1 (en haut) à 1 (en bas)
+    img.style.transform = `translateY(${(p * -20).toFixed(1)}px) scale(1.07)`;
   });
-  const n = liste.length;
-  $("#carte-compteur").textContent = n === 0
-    ? "Aucun événement ne correspond à vos filtres."
-    : `${n} événement${n > 1 ? "s" : ""} sur la carte${etat.toutVoir ? " (tous)" : " selon vos filtres"}. Touchez un marqueur pour voir la fiche.`;
+}
+if (!MOINS_ANIMATIONS) {
+  window.addEventListener("scroll", () => { if (!parallaxePrevue) { parallaxePrevue = true; requestAnimationFrame(parallaxe); } }, { passive: true });
+  window.addEventListener("resize", parallaxe);
 }
 
-function voirTousLesMarqueurs() {
-  if (!carte) return;
-  const points = [];
-  coucheMarqueurs.eachLayer(m => points.push(m.getLatLng()));
-  if (points.length === 0) {
-    carte.setView(CONFIG.centreLille, CONFIG.zoomInitial);
-  } else if (points.length === 1) {
-    carte.setView(points[0], 15);
-  } else {
-    carte.fitBounds(L.latLngBounds(points), { padding: [50, 50] });
-  }
-}
+/* Photos haute définition publiées par de petites associations du Nord sur leur propre site
+   (au moins 2 000 px de large, nettes même sur écran Retina). « cadre » = point de la photo à garder visible au recadrage. */
+const PHOTOS = {
+  galette: { src: "https://www.lepartenariat.org/wp-content/uploads/2026/03/Galette-scaled.jpg", legende: "Les bénévoles du Partenariat (Lille) à la galette des rois", credit: "Le Partenariat", cadre: "50% 50%" },
+  plantationLille: { src: "https://planteurs-volontaires.com/wp-content/uploads/2026/01/20250215_Lille-scaled.jpg", legende: "Plantation d'arbres dans un parc de Lille avec les Planteurs Volontaires", credit: "Planteurs Volontaires", cadre: "50% 60%" },
+  jardin: { src: "https://www.les-saprophytes.org/wp-content/uploads/2024/09/IMG_1907.jpg", legende: "Construction d'un jardin partagé avec les habitants, Les Saprophytes (métropole lilloise)", credit: "Les Saprophytes", cadre: "50% 65%" },
+  haie: { src: "https://planteurs-volontaires.com/wp-content/uploads/2025/11/DSC03518-scaled.jpg", legende: "Plantation d'une haie dans le Nord avec les Planteurs Volontaires", credit: "Planteurs Volontaires", cadre: "60% 50%" },
+  stands: { src: "https://www.lepartenariat.org/wp-content/uploads/2026/07/Animations-et-presentation-des-projets-scaled.jpeg", legende: "Présentation des projets solidaires au Partenariat (Lille)", credit: "Le Partenariat", cadre: "50% 50%" },
+  atelier: { src: "https://www.lianescooperation.org/wp-content/uploads/sites/9/2026/11/IMG_9589-scaled.jpg", legende: "Atelier collectif chez Lianes Coopération (Lille)", credit: "Lianes Coopération", cadre: "50% 40%" },
+  reparation: { src: "https://astuce-roubaix.fr/wp-content/uploads/2024/02/home-carousel-repair-cafe-roubaix.jpg", legende: "Repair café de l'association ASTUCE à Roubaix", credit: "ASTUCE Roubaix", cadre: "50% 50%" },
+  velo: { src: "https://droitauvelo.org/IMG/jpg/illu_site_01.jpg", legende: "Vélo-école pour adultes de l'ADAV – Droit au vélo (Lille)", credit: "ADAV – Droit au vélo", cadre: "50% 60%" },
+  gaia: { src: "https://www.lepartenariat.org/wp-content/uploads/2026/07/IMG_6612-scaled.jpeg", legende: "Visite du village sénégalais reconstitué au Centre Gaïa du Partenariat (Lille)", credit: "Le Partenariat", cadre: "50% 55%" },
+  maraude: { src: "https://humanitaide.fr/wp-content/uploads/2020/10/IMG_5569-scaled.jpg", legende: "Maraude des bénévoles d'Humanit'Aide (métropole lilloise)", credit: "Humanit'Aide", cadre: "50% 60%" },
+  tonte: { src: "https://insersol.fr/wp-content/uploads/2026/11/amenagement-entretien-espaces-verts-tonte-autoportee-insersol-scaled.webp", legende: "Entretien d'espaces verts avec Insersol (Lille)", credit: "Insersol", cadre: "70% 40%" },
+  espacesVerts: { src: "https://insersol.fr/wp-content/uploads/2026/11/aci-insersol-entretien-espaces-verts-hestia-2025-scaled.webp", legende: "Chantier d'espaces verts d'Insersol dans une résidence de la métropole", credit: "Insersol", cadre: "40% 60%" },
+};
+// Photo du pied de page : une différente sur chaque page (jamais déjà utilisée ailleurs)
+const PIED_PHOTOS = { accueil: "velo", calendrier: "gaia", carte: "maraude", profil: "tonte", organisateur: "espacesVerts" };
+// Image cadrée (le cadrage est porté par la balise, la parallaxe ne touche que le déplacement)
+const imgPhoto = (ph, chargement = "lazy") =>
+  `<img src="${ph.src}" alt="${echapper(ph.legende)}" loading="${chargement}" referrerpolicy="no-referrer" style="object-position:${ph.cadre}" onerror="this.remove()" />`;
 
-/* ============================================================
-   8. ONGLET PROFIL
-   ============================================================ */
-
-function renderProfil() {
-  // Mes filtres
-  $("#profil-filtres").innerHTML = groupesFiltresHTML(etat.filtres, "profil");
-
-  // Mes favoris
-  const favoris = etat.favoris.map(evenementParId).filter(Boolean)
-    .sort((a, b) => dateDe(a.date) - dateDe(b.date));
-  $("#profil-favoris").innerHTML = favoris.length === 0
-    ? `<div class="vide"><i class="fa-regular fa-heart"></i><p>Aucun favori pour l'instant.<br />Touchez le cœur sur la fiche d'un événement.</p></div>`
-    : favoris.map(evt => `
-        <div class="fav-item">
-          ${evtItemHTML(evt, true)}
-          <button type="button" class="btn-icone" data-retirer-favori="${esc(evt.id)}" title="Retirer des favoris" aria-label="Retirer des favoris">
-            <i class="fa-solid fa-heart-crack"></i>
-          </button>
-        </div>`).join("");
-
-  // Paramètres
-  const p = etat.profil || {};
-  const membreDepuis = p.creeLe ? new Date(p.creeLe).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "—";
-  const abo = etat.abonnement;
-  $("#profil-parametres").innerHTML = `
-    <div class="ligne-param"><span>Prénom</span><span class="valeur">${esc(p.prenom || "—")}</span></div>
-    <div class="ligne-param"><span>E-mail</span><span class="valeur">${esc(p.email || "non renseigné")}</span></div>
-    <div class="ligne-param"><span>Membre depuis</span><span class="valeur">${esc(membreDepuis)}</span></div>
-    <div class="ligne-param"><span>Espace organisateur</span><span class="valeur">${abo ? `Abonné (${esc(FORMULES[abo.formule]?.libelle || "")})` : "Non abonné"}</span></div>
-    <div class="ligne-param">
-      <span>Administration</span>
-      <span class="valeur">${etat.estAdmin
-        ? `<i class="fa-solid fa-user-shield"></i> ${esc(etat.adminEmail || "administrateur")} · <button type="button" class="btn btn-lien" data-action="quitter-admin">Quitter le mode admin</button>`
-        : `<button type="button" class="btn btn-lien" data-action="connexion-admin"><i class="fa-solid fa-user-shield"></i> Connexion administrateur</button>`}</span>
-    </div>
-    <div class="ligne-param">
-      <label for="pref-par-date">Événements affichés par date avant « Montrer plus »</label>
-      <select id="pref-par-date">
-        ${[2, 3, 4].map(n => `<option value="${n}" ${Number(etat.prefs.parDate) === n ? "selected" : ""}>${n}</option>`).join("")}
-      </select>
-    </div>
-    <div class="param-actions">
-      <button type="button" class="btn btn-danger" data-action="deconnexion"><i class="fa-solid fa-right-from-bracket"></i> Se déconnecter</button>
-    </div>
-    <small style="color: var(--texte-doux)">La déconnexion réinitialise la démo : profil, filtres, favoris et abonnement sont effacés de ce navigateur.</small>`;
-}
-
-/* Changement d'un filtre dans le profil */
-function changerFiltreProfil(input) {
-  const cat = input.dataset.profilCat;
-  const coches = $$(`#profil-filtres input[data-profil-cat="${cat}"]:checked`).map(i => i.value);
-  if (coches.length === 0) {
-    input.checked = true;
-    toast("Gardez au moins une option dans chaque catégorie.");
-    return;
-  }
-  etat.filtres[cat] = coches;
-  ecrire(CLES.filtres, etat.filtres);
-  renderCarte();
-  toast("Filtres enregistrés");
-}
-
-function ouvrirConnexionAdmin() {
-  ouvrirModal(`
-    <div class="modal-simple">
-      <h2 id="modal-titre"><i class="fa-solid fa-user-shield" style="color: var(--terracotta)"></i> Connexion administrateur</h2>
-      <p>Réservé à l'équipe du site : permet de supprimer n'importe quel événement.</p>
-      <form id="form-admin" novalidate>
-        <div class="champ">
-          <label for="admin-email">E-mail</label>
-          <input id="admin-email" type="email" autocomplete="username" required />
-        </div>
-        <div class="champ">
-          <label for="admin-mdp">Mot de passe</label>
-          <input id="admin-mdp" type="password" autocomplete="current-password" required />
-        </div>
-        <p id="admin-erreur" class="msg-erreur" style="color: var(--rouge)" hidden></p>
-        <div class="fiche-actions">
-          <button type="button" class="btn btn-secondaire" data-fermer-modal>Annuler</button>
-          <button type="submit" class="btn btn-principal" id="btn-admin-connexion">Se connecter</button>
-        </div>
-      </form>
-    </div>`);
-  $("#admin-email").focus();
-}
-
-async function traiterConnexionAdmin() {
-  const email = $("#admin-email").value.trim();
-  const mdp = $("#admin-mdp").value;
-  const erreur = $("#admin-erreur");
-  if (!email || !mdp) {
-    erreur.textContent = "Saisissez l'e-mail et le mot de passe.";
-    erreur.hidden = false;
-    return;
-  }
-  const btn = $("#btn-admin-connexion");
-  btn.disabled = true;
-  btn.innerHTML = `<span class="chargement"></span> Connexion…`;
-  const resultat = await connexionAdmin(email, mdp);
-  if (resultat.erreur) {
-    // La modale a pu être fermée pendant l'attente
-    if (!$("#admin-erreur")) return;
-    erreur.textContent = resultat.erreur;
-    erreur.hidden = false;
-    btn.disabled = false;
-    btn.textContent = "Se connecter";
-    return;
-  }
-  fermerModal();
-  rafraichirVues();
-  toast("Mode administrateur activé : ouvrez une fiche pour la supprimer.");
-}
-
-function confirmerDeconnexion() {
-  ouvrirModal(`
-    <div class="modal-simple">
-      <h2 id="modal-titre">Se déconnecter ?</h2>
-      <p>Toutes les données de la démo enregistrées dans ce navigateur seront effacées (profil, filtres, favoris, abonnement).</p>
-      <div class="fiche-actions">
-        <button type="button" class="btn btn-secondaire" data-fermer-modal>Annuler</button>
-        <button type="button" class="btn btn-danger" data-action="deconnexion-confirmee">Se déconnecter</button>
+// Accueil : gros titre sur bloc jaune, bouton marron, grande photo avec pastille
+function afficherHeros() {
+  const n = evenementsVisibles().length;
+  // Diaporama : photos nettes de bénévoles (les affiches des événements seraient floues ou coupées)
+  const diapos = [PHOTOS.galette, PHOTOS.plantationLille, PHOTOS.jardin];
+  $("#haut").innerHTML = `
+    <div class="heros heros-site">
+      <div class="heros-texte">
+        <span class="heros-salut">Bonjour ${echapper(etat.profil.prenom)}</span>
+        <h1>Agir près de chez soi.</h1>
+        <p>Les événements associatifs de Lille et de la métropole, triés selon vos envies.</p>
       </div>
-    </div>`);
+      <figure class="heros-photo">
+        ${diapos.map((v, i) => `<div class="heros-diapo${i === diapoActive % diapos.length ? " actif" : ""}">
+          ${imgPhoto(v, i === 0 ? "eager" : "lazy")}
+          ${v.ev ? `<button type="button" class="heros-credit" data-ouvrir="${v.ev}">${echapper(v.legende)} · Photo : ${echapper(v.credit)}</button>`
+            : `<span class="heros-credit">${echapper(v.legende)} · Photo : ${echapper(v.credit)}</span>`}
+        </div>`).join("")}
+        <figcaption class="heros-pastille"><strong>${n} événement${n > 1 ? "s" : ""}</strong><span>à venir pour vous</span></figcaption>
+      </figure>
+    </div>`;
 }
 
-function deconnecter() {
-  Object.values(CLES).forEach(cle => localStorage.removeItem(cle));
-  window.location.reload();
+/* Pourquoi s'engager : chiffres réels d'associations caritatives présentes à Lille, à côté
+   de photos publiées par ces associations. Chaque chiffre renvoie à sa source officielle. */
+const SOURCES = {
+  orva: { nom: "Observatoire régional de la vie associative (ORVA) Hauts-de-France, enquête engagement bénévole 2022, présentée aux Rencontres de la vie associative d'Amiens (26 novembre 2022)", lien: "https://www.maam.fr/assets/uploads/medias/outil/outil-1402-1674557759.pdf" },
+  rs: { nom: "Recherches & Solidarités, La France bénévole 2025 (bénévoles des Restos du Cœur, de la Croix-Rouge, du CCFD-Terre Solidaire et des Petits Frères des Pauvres)", lien: "https://recherches-solidarites.org/wp-content/uploads/2025/05/La-France-benevole-26-05-2025.pdf" },
+};
+const ENGAGER = [
+  { photo: PHOTOS.haie, chiffre: "71 %", titre: "des associations de la région ont du mal à recruter des bénévoles de terrain",
+    texte: "Le premier frein cité, c'est le temps. Une heure, une seule fois, c'est déjà une vraie aide.", source: "orva" },
+  { photo: PHOTOS.stands, chiffre: "69 %", titre: "des bénévoles solidaires citent d'abord le contact et les échanges",
+    texte: "Venir une seule fois, c'est déjà rencontrer du monde : la moitié parle aussi de convivialité.", source: "rs" },
+  { photo: PHOTOS.atelier, chiffre: "74 %", titre: "peinent à trouver des bénévoles pour les responsabilités : présidence, trésorerie, secrétariat",
+    texte: "Les freins cités : le temps passé à l'administratif, la peur des responsabilités et le manque de formation.", source: "orva" },
+  { photo: PHOTOS.reparation, chiffre: "85 %", titre: "s'engagent pour être utiles et agir pour les autres",
+    texte: "Et 62 % citent « être efficace et utile » parmi leurs principales satisfactions.", source: "rs" },
+];
+const ENGAGER_CHIFFRES = [
+  { chiffre: "79 %", texte: "des associations de la région associent d'abord le bénévolat au mot « engagement »", source: "orva" },
+  { chiffre: "72 %", texte: "y associent la convivialité : on s'engage aussi pour rencontrer du monde", source: "orva" },
+  { chiffre: "55 %", texte: "des associations jugent que mieux se faire connaître est le levier le plus efficace pour trouver des bénévoles", source: "orva" },
+];
+const lienSource = (cle) => `<a class="engager-source" href="${SOURCES[cle].lien}" target="_blank" rel="noopener noreferrer">Source : ${echapper(SOURCES[cle].nom)}</a>`;
+
+function afficherEngager() {
+  $("#vue-engager").innerHTML = `
+    <header class="vue-entete engager-entete">
+      <p class="surtitre">Pourquoi s'engager</p>
+      <h1>Une fois ou chaque semaine, ça change tout.</h1>
+      <p class="sous-titre">Ce que disent les associations des Hauts-de-France et leurs bénévoles.</p>
+    </header>
+    <div class="damier">${ENGAGER.map((b, i) => {
+      const photo = `<figure class="damier-photo">
+          ${imgPhoto(b.photo)}
+          <figcaption>${echapper(b.photo.legende)} · Photo : ${echapper(b.photo.credit)}</figcaption>
+        </figure>`;
+      const texte = `<div class="damier-texte damier-${i % 2 ? "jaune" : "beurre"}">
+          <strong class="damier-chiffre">${b.chiffre}</strong>
+          <h2>${b.titre}</h2>
+          <p>${b.texte}</p>
+          ${lienSource(b.source)}
+        </div>`;
+      return `<div class="damier-ligne${i % 2 ? " inverse" : ""}">${photo}${texte}</div>`;
+    }).join("")}</div>
+    <div class="grands-chiffres">${ENGAGER_CHIFFRES.map((c) => `
+      <div class="grand-chiffre"><strong>${c.chiffre}</strong><p>${c.texte}</p>${lienSource(c.source)}</div>`).join("")}
+    </div>`;
 }
 
-/* ============================================================
-   9. ESPACE ORGANISATEUR
-   ============================================================ */
-
-function ouvrirEspaceOrga() {
-  if (etat.abonnement) etat.orgaEtape = "tableau";
-  else if (etat.orgaEtape !== "paiement") etat.orgaEtape = "offre";
-  afficherOnglet("organisateur");
+// En chiffres : blocs de hauteurs différentes
+function afficherChiffres() {
+  const visibles = evenementsVisibles();
+  const assos = new Set(visibles.map((e) => e.asso)).size;
+  const gratuits = visibles.filter((e) => e.prix === 0).length;
+  const pluriel = (n, un, plusieurs) => (n > 1 ? plusieurs : un);
+  const blocs = [
+    { n: visibles.length, texte: pluriel(visibles.length, "événement à venir pour vous", "événements à venir pour vous"), classe: "chiffre-jaune" },
+    { n: assos, texte: pluriel(assos, "association", "associations"), classe: "chiffre-latte" },
+    { n: gratuits, texte: pluriel(gratuits, "gratuit", "gratuits"), classe: "chiffre-brun" },
+    { n: etat.favoris.length, texte: pluriel(etat.favoris.length, "favori", "favoris"), classe: "chiffre-beurre" },
+  ];
+  // Barres en paliers : même valeur = même hauteur, chaque unité de plus monte d'un palier
+  // (palier de 50 px, réduit si les écarts sont grands pour ne pas dépasser 260 px de plus)
+  const valeurs = blocs.map((b) => b.n);
+  const mini = Math.min(...valeurs);
+  const palier = Math.min(50, 260 / Math.max(1, Math.max(...valeurs) - mini));
+  const hauteur = (n) => Math.round(180 + (n - mini) * palier);
+  $("#vue-chiffres").innerHTML = `
+    <header class="vue-entete">
+      <p class="surtitre">En chiffres</p>
+      <h1>Votre sélection</h1>
+    </header>
+    <div class="chiffres">${blocs.map((b, i) => `
+      <div class="chiffre ${b.classe}" style="--hauteur:${hauteur(b.n)}px"><strong>${b.n}</strong><span>${b.texte}</span></div>`).join("")}
+    </div>`;
 }
 
-function etapesOrgaHTML() {
-  const ordre = ["offre", "paiement", "tableau"];
-  const noms = { offre: "1. Abonnement", paiement: "2. Paiement", tableau: "3. Publication" };
-  const actuel = ordre.indexOf(etat.orgaEtape);
-  return `<div class="orga-etapes">${ordre.map((e, i) =>
-    `<span class="${i === actuel ? "active" : i < actuel ? "faite" : ""}">${i < actuel ? '<i class="fa-solid fa-check"></i> ' : ""}${noms[e]}</span>`
-  ).join("")}</div>`;
-}
-
-function renderOrga() {
-  const zone = $("#orga-contenu");
-  if (etat.abonnement) etat.orgaEtape = "tableau";
-  if (!etat.orgaEtape) etat.orgaEtape = "offre";
-
-  if (etat.orgaEtape === "offre") {
-    zone.innerHTML = `
-      ${etapesOrgaHTML()}
-      <div class="bloc">
-        <h2>Publiez vos événements sur ${esc(APP_NAME)}</h2>
-        <p class="sous-titre">Un abonnement symbolique, sans but lucratif, qui sert uniquement à couvrir les frais d'hébergement et de modération du site.</p>
-        <div class="offres">
-          ${offreHTML(FORMULES.mensuel, false)}
-          ${offreHTML(FORMULES.annuel, true)}
-        </div>
-      </div>`;
-    return;
-  }
-
-  if (etat.orgaEtape === "paiement") {
-    const f = FORMULES[etat.formule] || FORMULES.mensuel;
-    zone.innerHTML = `
-      ${etapesOrgaHTML()}
-      <div class="bloc paiement">
-        <div class="bandeau bandeau-ambre">
-          <i class="fa-solid fa-triangle-exclamation"></i>
-          <span><strong>Paiement fictif (démonstration).</strong> Aucun débit n'est effectué et les numéros saisis ne sont jamais enregistrés ni envoyés. N'utilisez pas votre vraie carte.</span>
-        </div>
-        <div class="recap-commande"><span>Abonnement ${esc(f.nom.toLowerCase())}</span><span>${esc(f.libelle)}</span></div>
-        <div class="carte-bancaire-visuel" aria-hidden="true">
-          <div><i class="fa-solid fa-credit-card"></i> Carte de démonstration</div>
-          <div class="numero" id="visuel-numero">•••• •••• •••• ••••</div>
-          <div class="bas"><span id="visuel-titulaire">TITULAIRE</span><span id="visuel-exp">MM/AA</span></div>
-        </div>
-        <form id="form-paiement" autocomplete="off" novalidate>
-          <div class="champ">
-            <label for="p-titulaire">Nom du titulaire</label>
-            <input id="p-titulaire" type="text" maxlength="40" autocomplete="off" placeholder="Association Exemple" required />
-          </div>
-          <div class="champ">
-            <label for="p-numero">Numéro de carte</label>
-            <input id="p-numero" type="text" inputmode="numeric" maxlength="19" autocomplete="off" placeholder="4242 4242 4242 4242" required />
-          </div>
-          <div class="ligne-champs">
-            <div class="champ">
-              <label for="p-exp">Date d'expiration</label>
-              <input id="p-exp" type="text" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="MM/AA" required />
-            </div>
-            <div class="champ">
-              <label for="p-cvc">CVC</label>
-              <input id="p-cvc" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="123" required />
-            </div>
-          </div>
-          <p id="p-erreur" class="msg-erreur" style="color: var(--rouge)" hidden>Remplissez tous les champs (des chiffres fictifs suffisent).</p>
-          <button id="btn-payer" class="btn btn-principal btn-plein" type="submit"><i class="fa-solid fa-lock"></i> Payer ${esc(f.libelle)} (fictif)</button>
-        </form>
-        <p style="text-align:center; margin-bottom:0">
-          <button class="btn btn-lien" type="button" data-orga="changer-formule"><i class="fa-solid fa-arrow-left"></i> Changer de formule</button>
-        </p>
-      </div>`;
-    return;
-  }
-
-  // Tableau de bord : abonnement actif + formulaire de publication
-  const abo = etat.abonnement;
-  const f = FORMULES[abo.formule] || FORMULES.mensuel;
-  const depuis = new Date(abo.depuis).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+// À la une : le prochain événement pour vous, mis en avant comme une citation
+function afficherUne() {
+  const ev = evenementsVisibles()[0];
+  const zone = $("#vue-une");
+  zone.hidden = !ev;
+  if (!ev) return;
+  const phrase = ev.description.split(/(?<=\.)\s/)[0];
   zone.innerHTML = `
-    ${etapesOrgaHTML()}
-    <div class="abonnement-actif">
-      <span class="chip chip-vert"><i class="fa-solid fa-circle-check"></i> Abonnement ${esc(f.nom.toLowerCase())} actif (${esc(f.libelle)}) depuis le ${esc(depuis)}</span>
-      <button class="btn btn-lien" type="button" data-orga="resilier">Résilier l'abonnement (démo)</button>
+    <div class="une">
+      <div class="une-carte">
+        <p class="surtitre">Prochain rendez-vous</p>
+        <blockquote>${echapper(phrase)}</blockquote>
+        <p class="une-signature"><strong>${echapper(ev.titre)}</strong><br />${echapper(ev.asso)} · ${majuscule(formaterDate(ev.date))}${ev.heure ? ` · ${heureTexte(ev.heure)}` : ""}</p>
+        <button type="button" class="bouton bouton-principal" data-ouvrir="${ev.id}">Voir la fiche</button>
+      </div>
+      ${ev.image ? `<figure class="une-photo${ev.logo ? " est-logo" : ""}" style="--fond-image:url('${echapper(ev.image)}')"><img src="${echapper(ev.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()" /></figure>` : ""}
+    </div>`;
+}
+
+// Bas de page : grande photo puis pied marron
+function afficherPied() {
+  const ph = PHOTOS[PIED_PHOTOS[pageActive]] || PHOTOS.velo;
+  $("#pied").innerHTML = `
+    <figure class="pied-photo">${imgPhoto(ph)}<figcaption>${ph.legende} · Photo : ${ph.credit}</figcaption></figure>
+    <div class="pied-bloc">
+      <div class="pied-haut">
+        <span class="pied-logo"><img src="logo.svg" alt="" width="52" height="52" /> ${APP_NAME}</span>
+      </div>
+      <div class="pied-colonnes">
+        <div><strong>Sources</strong><span>Sites officiels des associations et de la Ville de Lille</span></div>
+        <div><strong>Vos données</strong><span>Enregistrées sur cet appareil uniquement</span></div>
+      </div>
+      <p class="pied-mention">© 2026 ${APP_NAME} · Lille et métropole</p>
+    </div>`;
+}
+const nbAVenir = () => { const n = evenementsVisibles().length; return `${n} événement${n > 1 ? "s" : ""} à venir pour vous`; };
+function afficherProfil() {
+  const p = etat.profil;
+  const favoris = etat.favoris.map(trouverEvenement).filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const initiales = p.prenom.trim().split(/\s+/).map((m) => m[0]).join("").slice(0, 2).toUpperCase();
+
+  $("#profil-contenu").innerHTML = `
+    <div class="carte-blanche profil-tete">
+      <span class="avatar">${echapper(initiales) || '<i data-lucide="user-round"></i>'}</span>
+      <div><h2 style="margin:0">${echapper(p.prenom) || "Mon profil"}</h2>
+        <p class="sous-titre">${nbAVenir()}</p></div>
     </div>
-    <div class="grille-orga">
-      <article class="bloc">
-        <div class="bloc-entete"><h2><i class="fa-solid fa-calendar-plus"></i> Publier un événement</h2></div>
-        ${formulaireEvenementHTML()}
-      </article>
-      <article class="bloc">
-        <div class="bloc-entete"><h2><i class="fa-solid fa-list-check"></i> Mes événements publiés</h2></div>
-        <div id="mes-evenements"></div>
-      </article>
-    </div>`;
-  renderListeMesEvenements();
-  mettreAJourCompteurThemes();
-}
 
-function offreHTML(f, miseEnAvant) {
-  return `
-    <div class="offre ${miseEnAvant ? "mise-en-avant" : ""}">
-      ${miseEnAvant ? `<span class="etiquette">Tranquillité</span>` : ""}
-      <h3>${esc(f.nom)}</h3>
-      <div class="prix">${f.prix} €<small> / ${esc(f.periode)}</small></div>
-      <ul>
-        <li><i class="fa-solid fa-check"></i>Événements illimités</li>
-        <li><i class="fa-solid fa-check"></i>Visibles sur la carte et le calendrier</li>
-        <li><i class="fa-solid fa-check"></i>${f.id === "annuel" ? "Un seul paiement pour l'année" : "Sans engagement, résiliable"}</li>
-      </ul>
-      <button class="btn ${miseEnAvant ? "btn-ambre" : "btn-principal"}" type="button" data-choisir-formule="${f.id}">Choisir ${esc(f.nom.toLowerCase())}</button>
-    </div>`;
-}
+    <section class="carte-blanche">
+      <h2>Mes filtres</h2>
+      <div id="profil-filtres">${casesFiltres(etat.filtres, "profil")}</div>
+      <div class="ligne-actions">
+        <button type="button" class="bouton bouton-secondaire" id="relancer-qcm">Relancer le questionnaire</button>
+      </div>
+    </section>
 
-/* Formulaire complet d'ajout d'événement */
-function formulaireEvenementHTML() {
-  const min = versChampDate(new Date());
-  const q0 = QUARTIERS[0];
-  return `
-    <form id="form-evenement" novalidate>
-      <div class="champ">
-        <label for="f-titre">Titre de l'événement</label>
-        <input id="f-titre" type="text" maxlength="80" placeholder="Ex. : Collecte de jouets de Noël" required />
-      </div>
-      <div class="champ">
-        <label for="f-asso">Nom de l'association</label>
-        <input id="f-asso" type="text" maxlength="60" placeholder="Ex. : Les Amis de Wazemmes" required />
-      </div>
-      <div class="ligne-champs">
-        <div class="champ">
-          <label for="f-date">Date et heure</label>
-          <input id="f-date" type="datetime-local" min="${min}" required />
-        </div>
-        <div class="champ">
-          <label for="f-prix">Prix (€)</label>
-          <input id="f-prix" type="number" min="0" step="0.5" value="0" required />
-          <small>0 = gratuit</small>
-        </div>
-      </div>
-      <div class="champ">
-        <label for="f-quartier">Quartier / commune</label>
-        <select id="f-quartier" required>
-          ${QUARTIERS.map(q => `<option value="${esc(q.id)}">${esc(q.nom)}${q.zone === "mel" ? " (MEL)" : ""}</option>`).join("")}
-        </select>
-      </div>
-      <div class="champ">
-        <label for="f-adresse">Adresse ou lieu précis</label>
-        <input id="f-adresse" type="text" maxlength="120" placeholder="Ex. : 12 rue Gambetta" required />
-      </div>
-      <div class="ligne-champs">
-        <div class="champ">
-          <label for="f-lat">Latitude</label>
-          <input id="f-lat" type="number" step="0.0001" value="${q0.lat}" required />
-        </div>
-        <div class="champ">
-          <label for="f-lng">Longitude</label>
-          <input id="f-lng" type="number" step="0.0001" value="${q0.lng}" required />
-        </div>
-      </div>
-      <small style="display:block; margin:-8px 0 14px; color: var(--texte-doux)">Coordonnées remplies automatiquement avec le centre du quartier choisi ; vous pouvez les préciser.</small>
-      <div class="champ">
-        <label for="f-description">Description</label>
-        <textarea id="f-description" maxlength="1200" placeholder="Programme, public visé, ce qu'il faut apporter, comment aider…" required></textarea>
-      </div>
-      <div class="champ">
-        <label for="f-lien">Lien vers le site officiel (inscription)</label>
-        <input id="f-lien" type="url" maxlength="200" placeholder="https://www.mon-asso.fr/evenement" required />
-      </div>
-      <div class="champ">
-        <span class="label">Thématiques (filtres)</span>
-        <div class="liste-cases" id="f-themes">
-          ${FILTRES.themes.options.map(o => `
-            <label class="case">
-              <input type="checkbox" name="f-theme" value="${esc(o.id)}" />
-              <span class="coche"><i class="fa-solid fa-check"></i></span>
-              <i class="fa-solid ${o.icone}"></i> ${esc(o.label)}
-            </label>`).join("")}
-        </div>
-        <span id="f-compteur" class="compteur-filtres"></span>
-      </div>
-      <div class="champ">
-        <span class="label">Type d'engagement</span>
-        <div class="liste-cases">
-          ${FILTRES.engagement.options.map((o, i) => `
-            <label class="case">
-              <input type="radio" name="f-engagement" value="${esc(o.id)}" ${i === 0 ? "checked" : ""} />
-              <span class="coche"><i class="fa-solid fa-check"></i></span>
-              <i class="fa-solid ${o.icone}"></i> ${esc(o.label)}
-            </label>`).join("")}
-        </div>
-      </div>
-      <button class="btn btn-principal btn-plein" type="submit"><i class="fa-solid fa-shield-halved"></i> Vérifier et publier</button>
-    </form>`;
-}
-
-/* Compteur de thématiques cochées (anti-abus en direct) */
-function mettreAJourCompteurThemes() {
-  const el = $("#f-compteur");
-  if (!el) return;
-  const n = $$('#f-themes input[name="f-theme"]:checked').length;
-  el.classList.remove("ok", "attention", "bloque");
-  if (n === 0) {
-    el.textContent = "Cochez au moins une thématique.";
-  } else if (n <= CONFIG.themesConseilles) {
-    el.textContent = `${n} thématique${n > 1 ? "s" : ""} : ciblage précis.`;
-    el.classList.add("ok");
-  } else if (n <= CONFIG.themesMax) {
-    el.textContent = `${n} thématiques : acceptable, mais ne cochez que celles vraiment concernées.`;
-    el.classList.add("attention");
-  } else {
-    el.textContent = `${n} thématiques : trop de filtres, la publication sera bloquée (maximum ${CONFIG.themesMax}).`;
-    el.classList.add("bloque");
-  }
-}
-
-function renderListeMesEvenements() {
-  const zone = $("#mes-evenements");
-  if (!zone) return;
-  // Seuls les événements publiés depuis ce navigateur (même auteur Supabase)
-  const mes = etat.utilisateurId
-    ? etat.ajoutes.filter(e => e.owner_id === etat.utilisateurId).sort((a, b) => dateDe(a.date) - dateDe(b.date))
-    : [];
-  zone.innerHTML = mes.length === 0
-    ? `<div class="vide"><i class="fa-regular fa-calendar-plus"></i><p>Vous n'avez encore publié aucun événement depuis ce navigateur.</p></div>`
-    : mes.map(evt => `
-        <div class="fav-item">
-          ${evtItemHTML(evt, true)}
-          <button type="button" class="btn-icone" data-supprimer-evt="${esc(evt.id)}" title="Supprimer cet événement" aria-label="Supprimer cet événement">
-            <i class="fa-solid fa-trash"></i>
+    <section class="carte-blanche">
+      <h2>Mes favoris</h2>
+      ${favoris.length ? favoris.map((ev) => `
+        <div class="favori-ligne">
+          <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
+            <span class="evenement-titre">${echapper(ev.titre)}</span>
+            <span class="evenement-asso">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })} · ${echapper(ev.asso)}${ev.date < aujourdhuiISO() ? " · passé" : ""}</span>
           </button>
-        </div>`).join("");
+          <button type="button" class="retirer" data-retirer="${ev.id}" aria-label="Retirer des favoris"><i data-lucide="heart" fill="currentColor"></i></button>
+        </div>`).join("") : `<p class="sous-titre">Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>`}
+    </section>
+
+    <section class="carte-blanche">
+      <h2>Paramètres</h2>
+      <div class="parametre"><label for="param-prenom">Prénom</label><input type="text" id="param-prenom" maxlength="30" value="${echapper(p.prenom)}" /></div>
+      <div class="parametre"><label for="param-rappels">Afficher les événements passés dans mes favoris</label><input type="checkbox" class="interrupteur" id="param-rappels" ${p.rappels ? "checked" : ""} /></div>
+      <div class="parametre"><span>Compte</span><span class="sous-titre" style="margin:0">Enregistré sur cet appareil uniquement</span></div>
+      ${confirmerDeconnexion ? `
+        <div class="confirmation">
+          <p style="margin:0 0 10px;font-weight:600">Se déconnecter efface votre profil, vos filtres, vos favoris et vos événements ajoutés sur cet appareil.</p>
+          <div class="ligne-actions" style="margin:0">
+            <button type="button" class="bouton bouton-secondaire" id="annuler-deco">Annuler</button>
+            <button type="button" class="bouton bouton-principal" id="confirmer-deco">Oui, me déconnecter</button>
+          </div>
+        </div>` : `
+        <div class="ligne-actions"><button type="button" class="bouton bouton-secondaire" id="deconnexion">Se déconnecter</button></div>`}
+    </section>`;
+
+  // Favoris passés masqués si le paramètre est décoché
+  if (!p.rappels) $("#profil-contenu").querySelectorAll(".favori-ligne").forEach((l) => { if (l.textContent.includes("· passé")) l.hidden = true; });
+
+  // Changer un filtre met à jour tout le site (sans redessiner le profil, pour garder la case active)
+  brancherCases($("#profil-filtres"), etat.filtres, () => {
+    sauver(); joursDeplies.clear();
+    $(".profil-tete .sous-titre").textContent = `${nbAVenir()}`;
+    afficherHeros(); afficherCalendrier(); afficherCarte(); afficherChiffres(); afficherUne(); icones();
+  });
+  $("#relancer-qcm").addEventListener("click", () => ouvrirQCM(true));
+  const champPrenom = $("#param-prenom");
+  champPrenom.addEventListener("change", () => {
+    const v = champPrenom.value.trim().slice(0, 30);
+    if (!v) { champPrenom.value = p.prenom; return; }
+    etat.profil.prenom = v; sauver(); afficherProfil(); afficherHeros(); toast("Prénom enregistré");
+  });
+  $("#param-rappels").addEventListener("change", (e) => { etat.profil.rappels = e.target.checked; sauver(); afficherProfil(); });
+  $("#deconnexion")?.addEventListener("click", () => { confirmerDeconnexion = true; afficherProfil(); });
+  $("#annuler-deco")?.addEventListener("click", () => { confirmerDeconnexion = false; afficherProfil(); });
+  $("#confirmer-deco")?.addEventListener("click", seDeconnecter);
+  icones();
+}
+$("#profil-contenu").addEventListener("click", (e) => {
+  const o = e.target.closest("[data-ouvrir]");
+  if (o) return ouvrirFiche(o.dataset.ouvrir);
+  const r = e.target.closest("[data-retirer]");
+  if (r) { basculerFavori(r.dataset.retirer); rafraichir(); icones(); }
+});
+
+function seDeconnecter() {
+  // Réinitialise la session de démo
+  try { localStorage.removeItem(CLE); } catch {}
+  const replie = etat.menuReplie;
+  etat = structuredClone(ETAT_VIDE);
+  etat.menuReplie = replie;
+  confirmerDeconnexion = false;
+  joursDeplies.clear();
+  ouvrirQCM();
 }
 
-/* Paiement simulé : valide toujours, n'enregistre jamais les numéros */
-function traiterPaiement(form) {
-  const champs = ["#p-titulaire", "#p-numero", "#p-exp", "#p-cvc"].map(s => $(s));
-  const vide = champs.some(c => c.value.trim() === "");
-  $("#p-erreur").hidden = !vide;
-  if (vide) return;
+/* =========================================================
+   7. ESPACE ORGANISATEUR
+   ========================================================= */
+const FORMULES = {
+  mois: { label: "Mensuel", prix: "2 €", unite: "/ mois", detail: "Sans engagement" },
+  an: { label: "Annuel", prix: "24 €", unite: "/ an", detail: "Même prix, une seule fois par an" },
+};
+let formuleChoisie = "an";
+let brouillon = null; // formulaire en cours (garde les valeurs pendant la vérification)
 
-  const btn = $("#btn-payer");
-  btn.disabled = true;
-  btn.innerHTML = `<span class="chargement"></span> Paiement en cours…`;
+function afficherOrganisateur() {
+  const zone = $("#organisateur-contenu");
+  if (!etat.abonnement) {
+    zone.innerHTML = `<div class="bloc-fort">
+      <h2 class="bloc-fort-titre">Faites connaître<br />vos actions.</h2>
+      <section class="carte-blanche">
+        <h2>Abonnement association</h2>
+        <p style="margin:0">Pour publier, les associations soutiennent le site par un petit abonnement, à prix coûtant (modèle non lucratif).</p>
+        <div class="formules">${Object.entries(FORMULES).map(([id, f]) => `
+          <button type="button" class="formule" data-formule="${id}" aria-pressed="${formuleChoisie === id}">
+            <strong>${f.label}</strong>
+            <div class="prix">${f.prix} <small>${f.unite}</small></div>
+            <span class="sous-titre">${f.detail}</span>
+          </button>`).join("")}
+        </div>
+        <p><span class="badge-demo">Démonstration : aucun paiement réel, aucune carte demandée</span></p>
+        <button type="button" class="bouton bouton-principal bouton-large" id="payer">Simuler le paiement (démonstration)</button>
+      </section></div>`;
+    zone.querySelectorAll("[data-formule]").forEach((b) => b.addEventListener("click", () => { formuleChoisie = b.dataset.formule; afficherOrganisateur(); }));
+    $("#payer").addEventListener("click", () => {
+      const b = $("#payer");
+      b.disabled = true;
+      b.innerHTML = `<i data-lucide="loader-circle" class="tourne"></i> Paiement simulé en cours…`;
+      icones();
+      setTimeout(() => {
+        etat.abonnement = { formule: formuleChoisie, depuis: aujourdhuiISO() };
+        sauver();
+        toast("Abonnement activé (démonstration)");
+        afficherOrganisateur();
+      }, 1200);
+    });
+    icones();
+    return;
+  }
+
+  const f = FORMULES[etat.abonnement.formule];
+  const b = brouillon || { titre: "", asso: "", date: "", heure: "", heureFin: "", lieu: "", quartier: "", description: "", prix: "0", lien: "", themes: [], type: "ponctuel" };
+  const miens = etat.evenementsAjoutes.slice().sort((x, y) => x.date.localeCompare(y.date));
+  zone.innerHTML = `<div class="bloc-fort">
+    <h2 class="bloc-fort-titre">Publiez<br />un événement.</h2>
+    <section class="carte-blanche">
+      <h2>Abonnement ${f.label.toLowerCase()} actif</h2>
+      <p class="sous-titre" style="margin:0">${f.prix} ${f.unite} · depuis le ${formaterDate(etat.abonnement.depuis, { day: "numeric", month: "long", year: "numeric" })} · démonstration</p>
+    </section>
+
+    <section class="carte-blanche">
+      <h2>Ajouter un événement</h2>
+      <form id="form-evenement" class="formulaire" novalidate>
+        <label>Titre de l'événement<input name="titre" required maxlength="80" value="${echapper(b.titre)}" placeholder="Ex. Collecte de jouets de Noël" /></label>
+        <label>Nom de l'association<input name="asso" required maxlength="80" value="${echapper(b.asso)}" /></label>
+        <div class="deux">
+          <label>Date<input type="date" name="date" required min="${aujourdhuiISO()}" value="${echapper(b.date)}" /></label>
+          <div class="deux">
+            <label>Début<input type="time" name="heure" value="${echapper(b.heure)}" /></label>
+            <label>Fin<input type="time" name="heureFin" value="${echapper(b.heureFin)}" /></label>
+          </div>
+        </div>
+        <div class="deux">
+          <label>Adresse<input name="lieu" required maxlength="120" value="${echapper(b.lieu)}" placeholder="Ex. Place de la République" /></label>
+          <label>Quartier ou ville
+            <select name="quartier" required>
+              <option value="">Choisir…</option>
+              ${QUARTIERS.map((q) => `<option value="${q.nom}" ${b.quartier === q.nom ? "selected" : ""}>${q.nom}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+        <label>Description<textarea name="description" rows="3" required maxlength="500">${echapper(b.description)}</textarea></label>
+        <div class="deux">
+          <label>Prix en euros (0 = gratuit)<input type="number" name="prix" min="0" step="0.5" value="${echapper(b.prix)}" /></label>
+          <label>Lien vers le site officiel<input type="url" name="lien" required value="${echapper(b.lien)}" placeholder="https://…" /></label>
+        </div>
+        <fieldset>
+          <legend>Thématiques (2 maximum)</legend>
+          <div class="cases">${THEMES.map((t) => `<label class="case"><input type="checkbox" name="themes" value="${t.id}" ${b.themes.includes(t.id) ? "checked" : ""} /> ${t.label}</label>`).join("")}</div>
+        </fieldset>
+        <fieldset>
+          <legend>Type d'engagement</legend>
+          <div class="cases">${TYPES.map((t) => `<label class="case"><input type="radio" name="type" value="${t.id}" ${b.type === t.id ? "checked" : ""} /> ${t.label}</label>`).join("")}</div>
+        </fieldset>
+        <div id="verification"></div>
+        <button type="submit" class="bouton bouton-principal bouton-large" id="publier">Vérifier et publier</button>
+      </form>
+    </section>
+
+    ${miens.length ? `<section class="carte-blanche">
+      <h2>Mes événements publiés</h2>
+      ${miens.map((ev) => `
+        <div class="favori-ligne">
+          <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
+            <span class="evenement-titre">${echapper(ev.titre)}</span>
+            <span class="evenement-asso">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })} · ${echapper(ev.quartier)}</span>
+          </button>
+          <button type="button" class="retirer" data-supprimer="${ev.id}" aria-label="Supprimer cet événement"><i data-lucide="trash-2"></i></button>
+        </div>`).join("")}
+    </section>` : ""}</div>`;
+
+  const form = $("#form-evenement");
+  form.addEventListener("submit", (e) => { e.preventDefault(); verifierEtPublier(form); });
+  // Avertissement immédiat si trop de thématiques
+  form.querySelectorAll('input[name="themes"]').forEach((c) => c.addEventListener("change", () => {
+    const n = form.querySelectorAll('input[name="themes"]:checked').length;
+    if (n > 2) toast("2 thématiques maximum, pour que chaque événement reste bien ciblé");
+  }));
+  icones();
+}
+$("#organisateur-contenu").addEventListener("click", (e) => {
+  const o = e.target.closest("[data-ouvrir]");
+  if (o) return ouvrirFiche(o.dataset.ouvrir);
+  const s = e.target.closest("[data-supprimer]");
+  if (s) {
+    etat.evenementsAjoutes = etat.evenementsAjoutes.filter((x) => x.id !== s.dataset.supprimer);
+    etat.favoris = etat.favoris.filter((x) => x !== s.dataset.supprimer);
+    sauver(); toast("Événement retiré"); afficherOrganisateur(); rafraichirTout(); icones();
+  }
+});
+
+// Vérification automatique (anti-abus) avant publication
+function verifierEtPublier(form) {
+  const d = new FormData(form);
+  brouillon = {
+    titre: (d.get("titre") || "").trim(), asso: (d.get("asso") || "").trim(), date: d.get("date") || "",
+    heure: d.get("heure") || "", heureFin: d.get("heureFin") || "", lieu: (d.get("lieu") || "").trim(),
+    quartier: d.get("quartier") || "", description: (d.get("description") || "").trim(), prix: d.get("prix") || "0",
+    lien: (d.get("lien") || "").trim(), themes: d.getAll("themes"), type: d.get("type") || "ponctuel",
+  };
+  const b = brouillon;
+  let url = null;
+  try { url = new URL(b.lien); if (!/^https?:$/.test(url.protocol)) url = null; } catch { url = null; }
+  const prix = Number(b.prix);
+
+  const controles = [
+    { ok: b.titre && b.asso && b.lieu && b.quartier && b.description, texte: "Tous les champs obligatoires sont remplis" },
+    { ok: b.themes.length >= 1 && b.themes.length <= 2, texte: b.themes.length > 2 ? `Trop de thématiques (${b.themes.length}) : 2 maximum pour éviter d'apparaître partout` : b.themes.length ? "Thématiques ciblées (2 maximum)" : "Choisissez au moins une thématique" },
+    { ok: b.date && b.date >= aujourdhuiISO(), texte: b.date ? (b.date >= aujourdhuiISO() ? `Date à venir : ${formaterDate(b.date)}` : "La date est déjà passée") : "Indiquez une date" },
+    { ok: !b.heure || !b.heureFin || b.heureFin > b.heure, texte: "Horaires cohérents" },
+    { ok: !!url, texte: url ? `Lien officiel valide (${url.hostname.replace(/^www\./, "")})` : "Le lien doit commencer par https://" },
+    { ok: Number.isFinite(prix) && prix >= 0 && prix <= 500, texte: "Prix cohérent" },
+  ];
+
+  const zone = $("#verification");
+  const bouton = $("#publier");
+  bouton.disabled = true;
+  zone.innerHTML = `<div class="verification"><strong><i data-lucide="loader-circle" class="tourne"></i> Vérification automatique en cours…</strong></div>`;
+  icones();
 
   setTimeout(() => {
-    // On vide le formulaire : aucune donnée de carte n'est conservée
-    form.reset();
-    const f = FORMULES[etat.formule] || FORMULES.mensuel;
-    etat.abonnement = { formule: f.id, depuis: new Date().toISOString() };
-    ecrire(CLES.abonnement, etat.abonnement);
-    etat.orgaEtape = "tableau";
-    renderOrga();
-    window.scrollTo(0, 0);
-    toast("Paiement accepté (simulation). Bienvenue dans l'espace association !");
-  }, CONFIG.delaiPaiementMs);
-}
+    const tousOk = controles.every((c) => c.ok);
+    zone.innerHTML = `<div class="verification">
+      <strong class="${tousOk ? "ok" : "ko"}">${tousOk ? "Vérification réussie" : "À corriger avant publication"}</strong>
+      <ul>${controles.map((c) => `<li class="${c.ok ? "ok" : "ko"}"><i data-lucide="${c.ok ? "circle-check" : "circle-x"}"></i> ${echapper(c.texte)}</li>`).join("")}</ul>
+      ${tousOk ? `<p class="sous-titre" style="margin:8px 0 0">Pensez à vérifier que la date figure bien sur la page de votre lien.</p>` : ""}
+    </div>`;
+    bouton.disabled = false;
+    icones();
+    if (!tousOk) return;
 
-/* Mise en forme du numéro de carte et aperçu du visuel */
-function formaterChampPaiement(input) {
-  if (input.id === "p-numero") {
-    const chiffres = input.value.replace(/\D/g, "").slice(0, 16);
-    input.value = chiffres.replace(/(.{4})/g, "$1 ").trim();
-    const affiche = (chiffres + "•".repeat(16 - chiffres.length)).replace(/(.{4})/g, "$1 ").trim();
-    $("#visuel-numero").textContent = affiche;
-  } else if (input.id === "p-exp") {
-    const chiffres = input.value.replace(/\D/g, "").slice(0, 4);
-    input.value = chiffres.length > 2 ? `${chiffres.slice(0, 2)}/${chiffres.slice(2)}` : chiffres;
-    $("#visuel-exp").textContent = input.value || "MM/AA";
-  } else if (input.id === "p-cvc") {
-    input.value = input.value.replace(/\D/g, "").slice(0, 4);
-  } else if (input.id === "p-titulaire") {
-    $("#visuel-titulaire").textContent = input.value.toUpperCase() || "TITULAIRE";
-  }
-}
-
-/* Lecture et contrôle du formulaire d'événement */
-function lireFormulaireEvenement() {
-  const form = $("#form-evenement");
-  form.querySelectorAll(".champ.erreur").forEach(c => c.classList.remove("erreur"));
-  form.querySelectorAll(".msg-erreur").forEach(m => m.remove());
-
-  const erreurs = [];
-  const signaler = (selecteur, message) => {
-    const champ = $(selecteur).closest(".champ");
-    champ.classList.add("erreur");
-    champ.insertAdjacentHTML("beforeend", `<span class="msg-erreur">${esc(message)}</span>`);
-    erreurs.push(selecteur);
-  };
-
-  const val = id => $(id).value.trim();
-  const titre = val("#f-titre");
-  const asso = val("#f-asso");
-  const date = val("#f-date");
-  const prix = Number($("#f-prix").value);
-  const quartier = QUARTIERS.find(q => q.id === $("#f-quartier").value);
-  const adresse = val("#f-adresse");
-  const lat = Number($("#f-lat").value);
-  const lng = Number($("#f-lng").value);
-  const description = val("#f-description");
-  const lien = val("#f-lien");
-  const themes = $$('#f-themes input[name="f-theme"]:checked').map(i => i.value);
-  const engagement = (document.querySelector('input[name="f-engagement"]:checked') || {}).value || "ponctuel";
-
-  if (titre.length < 4) signaler("#f-titre", "Indiquez un titre (4 caractères minimum).");
-  if (asso.length < 2) signaler("#f-asso", "Indiquez le nom de l'association.");
-  if (!date) signaler("#f-date", "Choisissez la date et l'heure.");
-  else if (dateDe(date) < new Date()) signaler("#f-date", "La date doit être dans le futur.");
-  if (!Number.isFinite(prix) || prix < 0) signaler("#f-prix", "Prix invalide.");
-  if (!adresse) signaler("#f-adresse", "Indiquez l'adresse ou le lieu.");
-  if (!Number.isFinite(lat) || lat < 50.4 || lat > 50.9) signaler("#f-lat", "Latitude hors de la métropole lilloise.");
-  if (!Number.isFinite(lng) || lng < 2.7 || lng > 3.4) signaler("#f-lng", "Longitude hors de la métropole lilloise.");
-  if (description.length < 20) signaler("#f-description", "Décrivez l'événement (20 caractères minimum).");
-  if (!lienValide(lien)) signaler("#f-lien", "Lien invalide : il doit commencer par https:// ou http://");
-  if (themes.length === 0) signaler("#f-themes", "Cochez au moins une thématique.");
-
-  if (erreurs.length) {
-    const premier = $(erreurs[0]);
-    premier.scrollIntoView({ behavior: "smooth", block: "center" });
-    toast("Certains champs sont à corriger.");
-    return null;
-  }
-
-  return {
-    titre, asso, date, prix,
-    lieu: adresse,
-    quartier: quartier ? quartier.nom : "",
-    zone: quartier ? quartier.zone : "lille",
-    lat, lng, description, lien, themes, engagement
-  };
-}
-
-/* ============================================================
-   10. VÉRIFICATION ANTI-ABUS (SIMULÉE)
-   ------------------------------------------------------------
-   Aucune requête n'est envoyée : les contrôles sont faits dans
-   le navigateur et présentés comme une vérification "intelligente".
-   ============================================================ */
-
-let jetonVerification = 0; // évite qu'une ancienne vérification continue après fermeture
-
-function controlesAntiAbus(d) {
-  const controles = [];
-  const n = d.themes.length;
-
-  // 1. Abus de filtres
-  if (n > CONFIG.themesMax) {
-    controles.push({ statut: "bloque", titre: "Filtres : publication bloquée", detail: `${n} thématiques cochées. Maximum ${CONFIG.themesMax} pour éviter qu'un événement apparaisse dans toutes les recherches.` });
-  } else if (n > CONFIG.themesConseilles) {
-    controles.push({ statut: "attention", titre: "Filtres : avertissement", detail: `${n} thématiques cochées. Accepté, mais vérifiez qu'elles correspondent vraiment à l'événement.` });
-  } else {
-    controles.push({ statut: "ok", titre: "Filtres cohérents", detail: `${n} thématique${n > 1 ? "s" : ""} : ciblage précis.` });
-  }
-
-  // 2. Cohérence date / site de l'association (simulée)
-  const domaine = domaineDe(d.lien);
-  const ecart = joursDepuisAujourdhui(dateDe(d.date));
-  if (ecart > 365) {
-    controles.push({ statut: "attention", titre: "Date lointaine", detail: `L'événement a lieu dans plus d'un an : vérifiez la date sur ${esc(domaine)}.` });
-  } else {
-    controles.push({ statut: "ok", titre: `Date cohérente avec le site de l'association <span class="verifie"><i class="fa-solid fa-check"></i> Vérifié</span>`, detail: `${esc(formatDateLongue(dateDe(d.date)))} · ${esc(domaine)}` });
-  }
-
-  // 3. Doublon (même titre le même jour)
-  const jour = cleJour(dateDe(d.date));
-  const doublon = catalogue().some(e => e.titre.trim().toLowerCase() === d.titre.toLowerCase() && cleJour(dateDe(e.date)) === jour);
-  controles.push(doublon
-    ? { statut: "bloque", titre: "Doublon détecté", detail: "Un événement portant le même titre existe déjà ce jour-là." }
-    : { statut: "ok", titre: "Pas de doublon", detail: "Aucun événement identique ce jour-là." });
-
-  return controles;
-}
-
-function lancerVerification(d) {
-  const jeton = ++jetonVerification;
-  const controles = controlesAntiAbus(d);
-  const icones = {
-    ok: '<i class="fa-solid fa-circle-check ok"></i>',
-    attention: '<i class="fa-solid fa-triangle-exclamation attention"></i>',
-    bloque: '<i class="fa-solid fa-circle-xmark bloque"></i>'
-  };
-
-  ouvrirModal(`
-    <div class="modal-simple">
-      <h2 id="modal-titre"><i class="fa-solid fa-shield-halved" style="color: var(--terracotta)"></i> Vérification avant publication</h2>
-      <div class="bandeau bandeau-ambre" style="margin-top:14px">
-        <i class="fa-solid fa-flask"></i>
-        <span><strong>Vérification en partie simulée.</strong> Les filtres, le doublon et la date sont aussi contrôlés par la base de données. La cohérence avec le site de l'association est simulée : aucune requête n'est envoyée à ce site.</span>
-      </div>
-      <ul class="verif-liste" id="verif-liste">
-        ${controles.map((c, i) => `
-          <li data-verif="${i}">
-            <span class="statut"><span class="chargement fonce"></span></span>
-            <span><strong>Analyse en cours…</strong></span>
-          </li>`).join("")}
-      </ul>
-      <div id="verif-resultat"></div>
-    </div>`);
-
-  controles.forEach((c, i) => {
+    const q = QUARTIERS.find((x) => x.nom === b.quartier);
+    // léger décalage pour que deux événements du même quartier ne se superposent pas sur la carte
+    const decalage = () => (Math.random() - 0.5) * 0.004;
+    const ev = {
+      id: `ajout-${Date.now()}`, ajoute: true,
+      titre: b.titre, asso: b.asso, description: b.description, date: b.date, heure: b.heure || null, heureFin: b.heureFin || null,
+      lieu: b.lieu, quartier: q.nom, lat: q.lat + decalage(), lng: q.lng + decalage(), prix: prix || 0,
+      filtres: { themes: b.themes, type: b.type, zone: q.zone }, lien: url.href, source: null,
+    };
     setTimeout(() => {
-      if (jeton !== jetonVerification || $("#modal").hidden) return;
-      const li = document.querySelector(`[data-verif="${i}"]`);
-      if (!li) return;
-      li.innerHTML = `<span class="statut">${icones[c.statut]}</span><span><strong>${c.titre}</strong><small>${c.detail}</small></span>`;
-
-      if (i === controles.length - 1) afficherResultatVerification(controles, d);
-    }, CONFIG.delaiVerifMs * (i + 1));
-  });
+      etat.evenementsAjoutes.push(ev);
+      sauver();
+      brouillon = null;
+      const visible = correspond(ev);
+      toast(visible ? "Événement publié : il apparaît dans le Calendrier et sur la Carte" : "Événement publié (il ne correspond pas à vos propres filtres)");
+      afficherOrganisateur();
+      rafraichirTout();
+      icones();
+    }, 900);
+  }, 1100);
 }
 
-function afficherResultatVerification(controles, d) {
-  const bloque = controles.some(c => c.statut === "bloque");
-  const zone = $("#verif-resultat");
-  if (!zone) return;
-  if (bloque) {
-    zone.innerHTML = `
-      <div class="bandeau bandeau-rouge"><i class="fa-solid fa-ban"></i><span>Publication refusée : corrigez les points en rouge puis relancez la vérification.</span></div>
-      <div class="fiche-actions"><button type="button" class="btn btn-principal" data-fermer-modal>Corriger l'événement</button></div>`;
-  } else {
-    zone.innerHTML = `
-      <div class="bandeau bandeau-vert"><i class="fa-solid fa-circle-check"></i><span>Événement vérifié : il peut être publié.</span></div>
-      <div class="fiche-actions">
-        <button type="button" class="btn btn-secondaire" data-fermer-modal>Modifier</button>
-        <button type="button" class="btn btn-principal" id="btn-publier-final"><i class="fa-solid fa-paper-plane"></i> Publier l'événement</button>
-      </div>`;
-    $("#btn-publier-final").addEventListener("click", () => publierEvenement(d));
-  }
-}
-
-async function publierEvenement(d) {
-  const btn = $("#btn-publier-final");
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = `<span class="chargement"></span> Publication…`;
-  }
-
-  const resultat = await addEventToSupabase(d);
-  if (resultat.erreur) {
-    if (btn) {
-      btn.disabled = false;
-      btn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Publier l'événement`;
-    }
-    const zone = $("#verif-resultat");
-    if (zone && !zone.querySelector(".erreur-publication")) {
-      zone.insertAdjacentHTML("afterbegin", `<div class="bandeau bandeau-rouge erreur-publication"><i class="fa-solid fa-circle-xmark"></i><span></span></div>`);
-    }
-    const msg = zone && zone.querySelector(".erreur-publication span");
-    if (msg) msg.textContent = resultat.erreur;
-    toast(resultat.erreur);
-    return;
-  }
-
-  const evt = resultat.evenement;
-  etat.ajoutes.push(evt);
-  fermerModal();
-
-  // Si l'événement ne correspond pas aux filtres de l'utilisateur, on affiche tout
-  // pour qu'il le voie immédiatement dans le calendrier et sur la carte.
-  let message = "Événement publié ! Il apparaît dans le calendrier et sur la carte.";
-  if (!etat.toutVoir && !correspondAuxFiltres(evt)) {
-    etat.toutVoir = true;
-    message = "Événement publié ! « Tout voir » est activé car il ne correspond pas à vos filtres.";
-  }
-  afficherOnglet("calendrier");
-  renderCarte();
-  toast(message);
-  setTimeout(() => surlignerEvenement(evt.id), 150);
-}
-
-function confirmerSuppression(id) {
-  const evt = evenementParId(id);
-  if (!evt) return;
-  ouvrirModal(`
-    <div class="modal-simple">
-      <h2 id="modal-titre">Supprimer cet événement ?</h2>
-      <p>« ${esc(evt.titre)} » sera retiré du calendrier et de la carte.</p>
-      <div class="fiche-actions">
-        <button type="button" class="btn btn-secondaire" data-fermer-modal>Annuler</button>
-        <button type="button" class="btn btn-danger" data-supprimer-confirme="${esc(id)}">Supprimer</button>
-      </div>
-    </div>`);
-}
-
-async function supprimerEvenement(id) {
-  const btn = document.querySelector("[data-supprimer-confirme]");
-  if (btn) {
-    btn.disabled = true;
-    btn.innerHTML = `<span class="chargement fonce"></span> Suppression…`;
-  }
-  const resultat = await deleteEventFromSupabase(id);
-  if (resultat.erreur) {
-    fermerModal();
-    toast(resultat.erreur);
-    return;
-  }
-  etat.ajoutes = etat.ajoutes.filter(e => String(e.id) !== String(id));
-  etat.favoris = etat.favoris.filter(f => String(f) !== String(id));
-  ecrire(CLES.favoris, etat.favoris);
-  fermerModal();
-  rafraichirVues();
-  toast("Événement supprimé");
-}
-
-/* ============================================================
-   11. MODALE, TOAST ET DÉMARRAGE
-   ============================================================ */
-
-let elementAvantModal = null;
-
-function ouvrirModal(html) {
-  elementAvantModal = document.activeElement;
-  $("#modal-contenu").innerHTML = html;
-  $("#modal").hidden = false;
-  document.body.style.overflow = "hidden";
-  $(".modal-fermer").focus();
-}
-
-function fermerModal() {
-  if ($("#modal").hidden) return;
-  $("#modal").hidden = true;
-  $("#modal-contenu").innerHTML = "";
-  document.body.style.overflow = "";
-  jetonVerification++; // stoppe une vérification en cours
-  if (elementAvantModal && document.contains(elementAvantModal)) elementAvantModal.focus();
-}
-
-let minuteurToast = null;
-function toast(message) {
-  const el = $("#toast");
-  el.textContent = message;
-  el.classList.add("visible");
-  clearTimeout(minuteurToast);
-  minuteurToast = setTimeout(() => el.classList.remove("visible"), 3200);
-}
-
-/* Tous les écouteurs d'événements de l'application */
-function brancherEvenements() {
-  // Navigation (menu latéral + barre du bas)
-  $$(".nav-btn").forEach(b => b.addEventListener("click", () => afficherOnglet(b.dataset.onglet)));
-
-  // Tiroir du menu latéral
-  $("#btn-tiroir").addEventListener("click", () => {
-    etat.prefs.tiroirReplie = !etat.prefs.tiroirReplie;
-    ecrire(CLES.prefs, etat.prefs);
-    appliquerTiroir();
-  });
-
-  // Interrupteur "Tout voir"
-  $("#toggle-tout-voir").addEventListener("change", e => {
-    etat.toutVoir = e.target.checked;
-    renderCalendrier();
-    renderCarte();
-  });
-
-  // Carte : voir tous les marqueurs
-  $("#btn-voir-metropole").addEventListener("click", voirTousLesMarqueurs);
-
-  // Profil
-  $("#btn-relancer-qcm").addEventListener("click", () => demarrerOnboarding("relance"));
-  $("#btn-espace-orga").addEventListener("click", ouvrirEspaceOrga);
-  $("#btn-retour-profil").addEventListener("click", () => afficherOnglet("profil"));
-
-  // Clics délégués (éléments générés dynamiquement)
-  document.addEventListener("click", e => {
-    const t = e.target;
-    let el;
-
-    if ((el = t.closest("[data-fermer-modal]"))) { fermerModal(); return; }
-    if ((el = t.closest("[data-favori]"))) { basculerFavori(el.dataset.favori); return; }
-    if ((el = t.closest("[data-retirer-favori]"))) { basculerFavori(el.dataset.retirerFavori); return; }
-    if ((el = t.closest("[data-supprimer-evt]"))) { confirmerSuppression(el.dataset.supprimerEvt); return; }
-    if ((el = t.closest("[data-supprimer-confirme]"))) { supprimerEvenement(el.dataset.supprimerConfirme); return; }
-    if ((el = t.closest("[data-ouvrir]"))) { ouvrirFiche(el.dataset.ouvrir); return; }
-    if ((el = t.closest("[data-aller]"))) { afficherOnglet(el.dataset.aller); return; }
-
-    if ((el = t.closest("[data-montrer-plus]"))) {
-      const cle = el.dataset.montrerPlus;
-      const cache = el.previousElementSibling;
-      const ouvert = !cache.classList.contains("ouvert");
-      cache.classList.toggle("ouvert", ouvert);
-      el.classList.toggle("ouvert", ouvert);
-      el.setAttribute("aria-expanded", String(ouvert));
-      if (ouvert) etat.datesDepliees.add(cle); else etat.datesDepliees.delete(cle);
-      const n = cache.querySelectorAll(".evt-item").length;
-      el.innerHTML = `${ouvert ? "Montrer moins" : `Montrer plus (${n})`}<i class="fa-solid fa-chevron-down"></i>`;
-      return;
-    }
-
-    if ((el = t.closest("[data-choisir-formule]"))) {
-      etat.formule = el.dataset.choisirFormule;
-      etat.orgaEtape = "paiement";
-      renderOrga();
-      window.scrollTo(0, 0);
-      return;
-    }
-
-    if ((el = t.closest("[data-orga]"))) {
-      if (el.dataset.orga === "changer-formule") {
-        etat.orgaEtape = "offre";
-        renderOrga();
-      } else if (el.dataset.orga === "resilier") {
-        etat.abonnement = null;
-        ecrire(CLES.abonnement, null);
-        localStorage.removeItem(CLES.abonnement);
-        etat.orgaEtape = "offre";
-        renderOrga();
-        toast("Abonnement résilié (démo).");
-      }
-      return;
-    }
-
-    if ((el = t.closest("[data-action]"))) {
-      const a = el.dataset.action;
-      if (a === "connexion-admin") {
-        ouvrirConnexionAdmin();
-      } else if (a === "quitter-admin") {
-        deconnexionAdmin().then(() => {
-          rafraichirVues();
-          toast("Mode administrateur désactivé.");
-        });
-      } else if (a === "recharger") {
-        chargerEvenements();
-        renderCalendrier();
-      } else if (a === "espace-orga") {
-        ouvrirEspaceOrga();
-      } else if (a === "tout-voir") {
-        etat.toutVoir = true;
-        renderCalendrier();
-        renderCarte();
-      } else if (a === "deconnexion") {
-        confirmerDeconnexion();
-      } else if (a === "deconnexion-confirmee") {
-        deconnecter();
-      }
-    }
-  });
-
-  // Changements dans les formulaires (filtres du profil, préférences, organisateur)
-  document.addEventListener("change", e => {
-    const t = e.target;
-    if (t.matches("input[data-profil-cat]")) changerFiltreProfil(t);
-    if (t.id === "pref-par-date") {
-      etat.prefs.parDate = Number(t.value);
-      ecrire(CLES.prefs, etat.prefs);
-      toast("Préférence enregistrée");
-    }
-    if (t.id === "f-quartier") {
-      const q = QUARTIERS.find(x => x.id === t.value);
-      if (q) {
-        // Léger décalage pour que deux événements du même quartier ne se superposent pas
-        const decalage = () => (Math.random() - 0.5) * 0.004;
-        $("#f-lat").value = (q.lat + decalage()).toFixed(4);
-        $("#f-lng").value = (q.lng + decalage()).toFixed(4);
-      }
-    }
-    if (t.name === "f-theme") mettreAJourCompteurThemes();
-  });
-
-  // Saisie dans le formulaire de paiement
-  document.addEventListener("input", e => {
-    if (e.target.closest("#form-paiement")) formaterChampPaiement(e.target);
-  });
-
-  // Envoi des formulaires
-  document.addEventListener("submit", e => {
-    if (e.target.id === "form-paiement") {
-      e.preventDefault();
-      traiterPaiement(e.target);
-    } else if (e.target.id === "form-admin") {
-      e.preventDefault();
-      traiterConnexionAdmin();
-    } else if (e.target.id === "form-evenement") {
-      e.preventDefault();
-      const donnees = lireFormulaireEvenement();
-      if (donnees) lancerVerification(donnees);
-    }
-  });
-
-  // Touche Échap : ferme la modale
-  document.addEventListener("keydown", e => {
-    if (e.key === "Escape") fermerModal();
-  });
-
-  // Onboarding
-  brancherOnboarding();
-}
-
-/* Démarrage */
-async function demarrer() {
-  // Nom de l'application partout
-  document.title = `${APP_NAME} · Associations et bénévolat à Lille`;
-  $$("[data-app-name]").forEach(el => { el.textContent = APP_NAME; });
-
-  brancherEvenements();
-  appliquerTiroir();
-
-  // L'interface s'affiche tout de suite ; les événements arrivent ensuite
-  if (!etat.profil) {
-    demarrerOnboarding("creation");
-  } else {
-    $("#app").hidden = false;
-    afficherOnglet("calendrier");
-  }
-
-  await chargerEvenements();
-}
-
-/* Charge (ou recharge) les événements partagés depuis Supabase */
-async function chargerEvenements() {
-  etat.chargement = true;
-  etat.erreurChargement = null;
-  const utilisateur = await lireSessionUtilisateur();
-  etat.utilisateurId = utilisateur ? utilisateur.id : null;
-  // Un compte anonyme n'est jamais admin : on ne questionne la base que pour un compte e-mail
-  etat.estAdmin = (utilisateur && !utilisateur.is_anonymous) ? await verifierAdmin() : false;
-  etat.adminEmail = etat.estAdmin ? utilisateur.email : null;
-  const resultat = await fetchEvents();
-  etat.chargement = false;
-  if (resultat.erreur) {
-    etat.erreurChargement = resultat.erreur;
-  } else {
-    etat.ajoutes = resultat.evenements;
-  }
-  rafraichirVues();
-}
-
-document.addEventListener("DOMContentLoaded", demarrer);
+/* =========================================================
+   DÉMARRAGE
+   ========================================================= */
+if (etat.connecte) ouvrirSite();
+else ouvrirQCM();

@@ -2,9 +2,39 @@
 
 Hackathon Vibe Coding Arena
 
-## Le projet
+## Le projet — « LilleAsso »
 
-> _À compléter le jour J : le sujet, l'idée, le problème qu'on résout._
+**Arène 2 · Tech for Good.** LilleAsso répertorie les **événements associatifs de Lille et de la
+métropole lilloise (MEL)** : on répond à un court questionnaire et le site montre les événements
+ponctuels ou les engagements réguliers qui correspondent à ses envies.
+Le cahier des charges complet est dans [`architecture.txt`](architecture.txt).
+
+### Le parcours
+
+1. **Questionnaire** : prénom, thématiques, type d'engagement (ponctuel / régulier), budget, zone,
+   puis un récapitulatif à cases à cocher pour valider ses filtres.
+2. **3 onglets** (barre en bas sur mobile, menu tiroir à gauche sur ordinateur) :
+   - **Calendrier** : une carte par date, façon Doctolib, avec « Montrer plus » au-delà de 3 événements.
+   - **Carte** : les événements sur une carte Leaflet / OpenStreetMap.
+   - **Profil** : mes filtres, mes favoris, paramètres, déconnexion, accès à l'espace association.
+3. **Fiche d'un événement** : description, date et heure, lieu, prix, favori, lien vers le site officiel.
+4. **Espace association** : abonnement simulé (2 €/mois ou 24 €/an, sans aucun paiement réel),
+   ajout d'un événement et vérification automatique (2 thématiques maximum, date à venir, lien valide).
+
+Tout est enregistré sur l'appareil (localStorage), sans compte serveur.
+
+### Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | Structure des pages et des onglets, chargement de Leaflet et Lucide (CDN) |
+| `style.css` | Charte graphique (couleurs en variables dans `:root`), responsive mobile / ordinateur |
+| `data.js` | Nom du site (`APP_NAME`), filtres, quartiers et **vrais événements** (lien `source` pour chacun) |
+| `app.js` | Toute la logique : questionnaire, filtres, calendrier, carte, favoris, espace association |
+| `logo.svg` | Le logo |
+
+HTML, CSS et JavaScript classiques : pas de framework, pas d'installation. Le site s'ouvre en
+double-cliquant sur `index.html` (connexion Internet nécessaire pour la carte et les icônes).
 
 ## L'équipe
 
@@ -14,7 +44,7 @@ Hackathon Vibe Coding Arena
 | Matthieu | `matthieu` | _à définir_     |
 | Axel     | `axel`     | _à définir_     |
 | Lucca    | `lucca`    | _à définir_     |
-| Martin   | `martin`   | _à définir_     |
+| Martin   | `martin`   | codeur backend     |
 
 ## Démarrer
 
@@ -101,4 +131,23 @@ Règles de l'équipe CodingArena — à respecter pendant toute la session :
 
 ## Lancer l'application
 
-> _À compléter : commandes d'installation et de lancement (ex. `npm install` puis `npm run dev`)._
+Dans le dossier `CodingArena`, lancer un petit serveur local (Python est déjà installé) :
+
+```powershell
+python -m http.server 5173
+```
+
+Puis ouvrir http://localhost:5173 dans le navigateur.
+
+## Mettre en ligne (URL publique)
+
+Le site est 100 % statique : il se déploie tel quel sur **Vercel** (gratuit).
+1. Se connecter sur https://vercel.com avec GitHub.
+2. **Add New → Project**, importer `CodingArena`, choisir la branche, aucun réglage à changer.
+3. **Deploy** → Vercel donne une URL publique du type `https://codingarena-xxx.vercel.app`.
+
+Chaque `push` sur la branche déployée met le site à jour automatiquement.
+
+##architecture du projet
+
+se référer à architecture.txt pour l'architecture du projet
