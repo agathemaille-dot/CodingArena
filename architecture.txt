@@ -1,0 +1,65 @@
+Tu es un développeur Web Front-End et designer UI/UX expert. Dans le cadre d'un hackathon, notre équipe crée un site internet (web app responsive, pas une application native) qui répertorie les associations et événements associatifs de Lille et de la métropole lilloise (MEL).
+
+L'objectif est de permettre aux utilisateurs de trouver facilement un événement ponctuel ou un engagement régulier qui a du sens, selon leurs envies.
+
+### 1. Architecture & Choix Techniques (Travail en équipe)
+- **Technologies :** Uniquement du **HTML5, CSS3 et JavaScript classique (Vanilla JS)**, sans aucun framework complexe (pas de React, pas de build npm). Le site doit fonctionner directement en ouvrant `index.html` dans un navigateur et être prêt à être hébergé gratuitement (ex: GitHub Pages ou Netlify).
+- **Bibliothèques via CDN :** Utilise **Leaflet** (via CDN) pour la vraie carte interactive centrée sur Lille (`[50.6292, 3.0573]`), et **FontAwesome** ou **Lucide** (via CDN) pour les icônes.
+- **Découpage des fichiers :** Sépare proprement le code en plusieurs fichiers bien commentés pour que chaque membre de notre équipe puisse modifier sa partie indépendamment :
+  1. `index.html` (structure des pages et onglets)
+  2. `style.css` (charte graphique, responsive mobile/desktop)
+  3. `data.js` (la liste des événements et filtres initiaux, facile à éditer)
+  4. `app.js` (toute la logique : QCM, filtres, calendrier, carte Leaflet, favoris, espace organisateur)
+- **Stockage des données :** Utilise `localStorage` pour sauvegarder le profil utilisateur, ses filtres, ses favoris, le statut d'abonnement organisateur et les nouveaux événements ajoutés.
+- **Données initiales (`data.js`) :** Pré-remplis le fichier avec 10 à 12 événements réalistes situés dans différents quartiers de Lille (Citadelle, Wazemmes, Vieux-Lille, Bois-Blancs, Lille-Sud, Euralille, etc.), répartis sur plusieurs dates proches, avec des coordonnées GPS réelles.
+
+### 2. Identité & Charte Graphique
+- **Nom du projet :** Utilise une variable facilement modifiable (`APP_NAME = "LilleAsso"`) afin qu'on puisse le changer plus tard.
+- **Ambiance :** Dynamique, chaleureuse, associative et moderne. Utilise des couleurs chaudes (terracotta, corail, jaune ambré/soleil, fond crème/blanc cassé) définies en variables CSS (`:root`) en haut de `style.css` pour les ajuster facilement.
+- **Navigation Responsive :**
+  - **Sur Mobile :** Barre de navigation fixe en bas de l'écran avec exactement **3 onglets** :
+    1. **Calendrier** (à gauche)
+    2. **Carte** (au milieu)
+    3. **Profil** (à droite)
+  - **Sur Ordinateur (Desktop) :** Un menu latéral à gauche en mode tiroir ouvrable/rétractable contenant ces mêmes 3 onglets.
+
+### 3. Parcours Utilisateur & Fonctionnalités
+
+#### A. Création de compte & Onboarding (QCM)
+- Lors de la première visite (ou création de compte), l'utilisateur passe par un **questionnaire QCM rapide** (4 à 5 questions) pour cerner ses envies :
+  - Thématiques (Sport, Écologie, Social/Solidarité, Culture, Animaux, Éducation...)
+  - Type d'engagement (Ponctuel, Régulier)
+  - Budget (Gratuit, Payant)
+  - Zone (Lille Centre, MEL)
+- **Étape de validation obligatoire :** À la fin du QCM, affiche le récapitulatif des filtres attribués sous forme de **liste avec des cases à cocher/décocher**, afin que l'utilisateur puisse vérifier et ajuster ses choix avant d'accéder au site.
+
+#### B. Onglet 1 : Calendrier (Vue Scroll)
+- Interface inspirée de **Doctolib** : une liste verticale scrollable avec une case/carte par date.
+- Dans chaque date, affiche uniquement les événements qui correspondent aux filtres actifs de l'utilisateur.
+- S'il y a plus de 2 ou 3 événements sur une même date, affiche un bouton **"Montrer plus"** (menu déroulant) pour déplier le reste.
+- **Détail d'un événement :** Cliquer sur un événement ouvre une fenêtre modale avec :
+  - Titre, nom de l'association, description complète, date et heure précises, lieu, prix (ou "Gratuit").
+  - Un bouton **"Ajouter aux favoris"** (cœur).
+  - Un bouton **"S'inscrire / Voir sur le site officiel"** qui redirige vers un lien externe (l'achat/inscription ne se fait pas sur notre site).
+
+#### C. Onglet 2 : Carte (Leaflet)
+- Vraie carte interactive Leaflet centrée sur Lille.
+- Affiche des marqueurs/icônes sur les lieux des événements correspondant aux filtres de l'utilisateur.
+- Cliquer sur un marqueur affiche les détails de l'événement (même fiche descriptive que dans le calendrier : description, prix, date/heure, bouton favoris et lien de redirection officiel).
+
+#### D. Onglet 3 : Profil & Paramètres
+- **Mes Filtres :** Liste de cases à cocher permettant de modifier ses filtres à tout moment + un bouton pour relancer le QCM.
+- **Mes Favoris :** Une sous-section listant tous les événements sauvegardés par l'utilisateur.
+- **Paramètres :** Informations du compte, préférences basiques, bouton **Se déconnecter** (qui réinitialise la session de démo).
+- **Accès Organisateur :** Un bouton bien visible **"Passer en Espace Association / Organisateur"** (pour garder la navigation principale épurée à 3 onglets).
+
+#### E. Espace Organisateur (Accessible depuis le Profil)
+- **Simulation d'abonnement :** Avant d'accéder au formulaire de création (si l'asso n'est pas encore abonnée), affiche une page d'abonnement simple (2€/mois ou 24€/an, modèle non lucratif pour la viabilité du site) suivie d'un **écran de paiement simulé** (numéro de carte, date d'expiration, CVC). Ce formulaire doit **toujours valider le paiement**, même avec des chiffres fictifs.
+- **Ajout d'événement :** Formulaire complet pour ajouter un événement dans la base de données locale (Titre, Asso, Date/Heure, Adresse/Quartier à Lille avec coordonnées, Description, Prix, Lien vers le site officiel, et sélection des filtres correspondants).
+- **Vérification automatique (Anti-abus) :** Avant la publication finale, simule une petite vérification intelligente qui :
+  1. Empêche les abus sur les filtres (ex : bloque ou avertit si l'organisateur coche trop de filtres pour apparaître partout).
+  2. Simule une vérification rapide de cohérence de la date par rapport au lien du site de l'association (avec un message de validation "Vérifié").
+- Une fois validé, l'événement apparaît immédiatement dans l'onglet Calendrier et sur la Carte Leaflet.
+
+### Consigne de rendu
+Fournis le code complet de chaque fichier (`index.html`, `style.css`, `data.js`, `app.js`) prêt à être copié-collé, sans raccourcis ni parties manquantes, et ajoute une courte explication de 3 lignes à la fin pour nous indiquer comment les assembler dans un dossier.
