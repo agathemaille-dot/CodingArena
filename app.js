@@ -1,112 +1,691 @@
-/* ITAK : assemblage de l'application.
-   Parcours : accueil → questionnaire → chargement → 4 onglets (Carte, Calendrier, Chat, Profil).
-   Les onglets ne montrent que les associations choisies à partir du questionnaire. */
+/* =========================================================
+   LilleAsso : toute la logique de l'application
+   - QCM d'accueil + validation des filtres
+   - Onglet Calendrier (liste par date, « Montrer plus »)
+   - Onglet Carte (Leaflet)
+   - Onglet Profil (filtres, favoris, paramètres, déconnexion)
+   - Espace organisateur (abonnement simulé, ajout d'événement, vérification)
+   Les données de départ sont dans data.js (EVENEMENTS, THEMES, TYPES, BUDGETS, ZONES, QUARTIERS).
+   ========================================================= */
 
-// ---------- Stockage sur l'appareil ----------
-function lire(cle, defaut) {
-  try { const v = localStorage.getItem(cle); return v == null ? defaut : JSON.parse(v); }
-  catch { return defaut; }
-}
-function usePersistant(cle, defaut) {
-  const [valeur, setValeur] = useState(() => lire(cle, defaut));
-  useEffect(() => { try { localStorage.setItem(cle, JSON.stringify(valeur)); } catch { /* stockage refusé : l'appli marche quand même */ } }, [cle, valeur]);
-  return [valeur, setValeur];
-}
-const CLES = ["itak-criteres", "itak-termine", "itak-prenom", "itak-favoris", "itak-contactees", "itak-chat"];
+document.querySelectorAll("[data-app-name]").forEach((el) => (el.textContent = APP_NAME));
+document.title = APP_NAME;
 
-const ONGLETS = [
-  { id: "carte", label: "Carte", icone: "Map" },
-  { id: "calendrier", label: "Calendrier", icone: "CalendarDays" },
-  { id: "chat", label: "Chat", icone: "MessageCircle" },
-  { id: "profil", label: "Profil", icone: "User" },
+// ---------- Outils ----------
+const $ = (sel) => document.querySelector(sel);
+const echapper = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const icones = () => window.lucide && lucide.createIcons();
+const themeDe = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
+
+function aujourdhuiISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function dateDe(iso) { const [a, m, j] = iso.split("-").map(Number); return new Date(a, m - 1, j); }
+const formaterDate = (iso, opts = { weekday: "long", day: "numeric", month: "long" }) => dateDe(iso).toLocaleDateString("fr-FR", opts);
+const heureTexte = (h) => (h ? h.replace(":", "h").replace(/h00$/, "h") : "");
+const prixTexte = (p) => (p == null ? "Prix non communiqué" : !p ? "Gratuit" : `${String(p).replace(".", ",")} €`);
+
+let minuteurToast;
+function toast(message) {
+  const t = $("#toast");
+  t.textContent = message;
+  t.classList.add("visible");
+  clearTimeout(minuteurToast);
+  minuteurToast = setTimeout(() => t.classList.remove("visible"), 2200);
+}
+
+// ---------- Stockage sur l'appareil (localStorage) ----------
+const CLE = "lilleasso";
+const ETAT_VIDE = {
+  connecte: false,
+  profil: { prenom: "", rappels: true },
+  filtres: { themes: [], types: [], budgets: [], zones: [] },
+  favoris: [],
+  abonnement: null,          // { formule: "mois" | "an", depuis: "2026-12-05" }
+  evenementsAjoutes: [],
+  menuReplie: false,
+};
+function charger() {
+  try { return { ...structuredClone(ETAT_VIDE), ...JSON.parse(localStorage.getItem(CLE) || "{}") }; }
+  catch { return structuredClone(ETAT_VIDE); }
+}
+let etat = charger();
+function sauver() {
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch { /* stockage refusé : le site marche quand même */ }
+}
+
+const tousLesEvenements = () => [...EVENEMENTS, ...etat.evenementsAjoutes];
+const trouverEvenement = (id) => tousLesEvenements().find((e) => e.id === id);
+
+// Un événement correspond-il aux filtres ? (une catégorie sans case cochée ne filtre pas)
+function correspond(ev, f = etat.filtres) {
+  const okTheme = !f.themes.length || ev.filtres.themes.some((t) => f.themes.includes(t));
+  const okType = !f.types.length || f.types.includes(ev.filtres.type);
+  // prix non communiqué : l'événement n'est pas exclu
+  const okBudget = !f.budgets.length || ev.prix == null || f.budgets.includes(ev.prix ? "payant" : "gratuit");
+  const okZone = !f.zones.length || f.zones.includes("mel") || f.zones.includes(ev.filtres.zone);
+  return okTheme && okType && okBudget && okZone;
+}
+const evenementsVisibles = () =>
+  tousLesEvenements()
+    .filter((e) => e.date >= aujourdhuiISO() && correspond(e))
+    .sort((a, b) => (a.date + (a.heure || "")).localeCompare(b.date + (b.heure || "")));
+
+/* =========================================================
+   1. QCM D'ACCUEIL
+   ========================================================= */
+const QUESTIONS = [
+  { cle: "prenom", titre: "Bienvenue ! Comment vous appelez-vous ?", aide: "Pour créer votre profil sur cet appareil. Aucun mot de passe, aucune donnée envoyée." },
+  { cle: "themes", titre: "Quelles thématiques vous attirent ?", aide: "Choisissez-en une ou plusieurs.", options: THEMES },
+  { cle: "types", titre: "Quel type d'engagement ?", aide: "Une fois de temps en temps, ou chaque semaine ?", options: TYPES },
+  { cle: "budgets", titre: "Quel budget ?", aide: "Beaucoup d'événements sont gratuits.", options: BUDGETS },
+  { cle: "zones", titre: "Où voulez-vous participer ?", aide: "Toute la MEL inclut Lille.", options: ZONES },
 ];
+let qcm = { etape: 0, prenom: "", filtres: structuredClone(ETAT_VIDE.filtres) };
 
-function BarreOnglets({ onglet, setOnglet, nbFavoris }) {
-  return html`
-    <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-anthracite/5 pb-[env(safe-area-inset-bottom)]" aria-label="Onglets">
-      <div className="max-w-xl mx-auto grid grid-cols-4 h-[72px]">
-        ${ONGLETS.map((o) => {
-          const actif = onglet === o.id;
-          return html`
-            <button key=${o.id} onClick=${() => setOnglet(o.id)} aria-current=${actif ? "page" : undefined}
-              className=${`relative flex flex-col items-center justify-center gap-1 text-xs font-bold transition-colors ${actif ? "text-corail" : "text-anthracite/45 hover:text-anthracite/70"}`}>
-              <span className=${`grid place-items-center w-12 h-8 rounded-full transition-all ${actif ? "bg-corail/10 scale-105" : ""}`}>
-                <${Icone} nom=${o.icone} className="w-[22px] h-[22px]" strokeWidth=${actif ? 2.4 : 2} />
-              </span>
-              ${o.label}
-              ${o.id === "profil" && nbFavoris > 0 && html`<span className="absolute top-2 right-[calc(50%-22px)] min-w-[18px] h-[18px] px-1 rounded-full bg-corail text-white text-[10px] grid place-items-center">${nbFavoris}</span>`}
-            </button>`;
-        })}
-      </div>
-    </nav>`;
+function ouvrirQCM() {
+  qcm = { etape: 0, prenom: etat.profil.prenom, filtres: structuredClone(etat.filtres) };
+  $("#app").hidden = true;
+  $("#onboarding").hidden = false;
+  afficherQCM();
 }
 
-function App() {
-  const [criteres, setCriteres] = usePersistant("itak-criteres", CRITERES_VIDES);
-  const [termine, setTermine] = usePersistant("itak-termine", false);
-  const [prenom, setPrenom] = usePersistant("itak-prenom", "");
-  const [favoris, setFavoris] = usePersistant("itak-favoris", {});
-  const [contactees, setContactees] = usePersistant("itak-contactees", {});
-  const [messages, setMessages] = usePersistant("itak-chat", []);
+function afficherQCM() {
+  const total = QUESTIONS.length + 1; // + l'étape de validation
+  const n = qcm.etape;
+  $("#qcm-compteur").textContent = n < QUESTIONS.length ? `Question ${n + 1} sur ${QUESTIONS.length}` : "Dernière étape";
+  $("#qcm-barre").style.width = `${(n / (total - 1)) * 100}%`;
+  $("#qcm-precedent").style.visibility = n === 0 ? "hidden" : "visible";
+  const zone = $("#qcm-contenu");
 
-  const [ecran, setEcran] = useState(termine ? "app" : "accueil"); // accueil | questionnaire | chargement | app
-  const [onglet, setOnglet] = useState("carte");
-  const [etape, setEtape] = useState(0);
-  const [resultats, setResultats] = useState(() => (termine ? trouverAssociations({ ...CRITERES_VIDES, ...criteres }) : []));
-  const [contact, setContact] = useState(null);
-  const [toast, setToast] = useState("");
-
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [ecran, etape, onglet]);
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 2200); return () => clearTimeout(t); }, [toast]);
-
-  async function terminer() {
-    setEcran("chargement");
-    const [liste] = await Promise.all([rechercherAssociations(criteres), new Promise((r) => setTimeout(r, 1600))]);
-    setResultats(liste);
-    setTermine(true);
-    setMessages([]); // nouvelle sélection : nouvelle conversation
-    setOnglet("carte");
-    setEcran("app");
-  }
-  const ouvrirQuestionnaire = (n = 0) => { setEtape(n); setEcran("questionnaire"); };
-  const basculerFavori = (id) => {
-    const suivant = { ...favoris };
-    if (suivant[id]) delete suivant[id]; else suivant[id] = true;
-    setFavoris(suivant);
-    setToast(suivant[id] ? "Ajoutée à mes associations ♥" : "Retirée de mes associations");
-  };
-  const marquerContactee = (id) => { if (!contactees[id]) setContactees({ ...contactees, [id]: Date.now() }); };
-  function effacer() {
-    setCriteres(CRITERES_VIDES); setTermine(false); setPrenom(""); setFavoris({}); setContactees({}); setMessages([]);
-    setResultats([]); setEcran("accueil");
-    setTimeout(() => { try { CLES.forEach((c) => localStorage.removeItem(c)); } catch {} }, 0);
-  }
-
-  const propsOnglet = { resultats, criteres, onRejoindre: setContact, favoris, onFavori: basculerFavori };
-
-  return html`
-    <div className="min-h-screen flex flex-col">
-      <${EnTete} onAccueil=${() => setEcran("accueil")} prenom=${prenom} onProfil=${ecran === "app" ? () => setOnglet("profil") : null} />
-      <main className="flex-1">
-        ${ecran === "accueil" && html`<${Accueil} nbAssociations=${ASSOCIATIONS.length} aDejaUneSelection=${termine}
-          onCommencer=${() => ouvrirQuestionnaire(0)} onReprendre=${() => setEcran("app")} />`}
-        ${ecran === "questionnaire" && html`<${Questionnaire} criteres=${criteres} setCriteres=${setCriteres} etape=${etape} setEtape=${setEtape}
-          onTerminer=${terminer} onAccueil=${() => setEcran(termine ? "app" : "accueil")} />`}
-        ${ecran === "chargement" && html`<${Chargement} />`}
-        ${ecran === "app" && onglet === "carte" && html`<${OngletCarte} ...${propsOnglet} />`}
-        ${ecran === "app" && onglet === "calendrier" && html`<${OngletCalendrier} ...${propsOnglet} onModifier=${() => ouvrirQuestionnaire(1)} />`}
-        ${ecran === "app" && onglet === "chat" && html`<${OngletChat} resultats=${resultats} messages=${messages} setMessages=${setMessages} prenom=${prenom} onRejoindre=${setContact} />`}
-        ${ecran === "app" && onglet === "profil" && html`<${OngletProfil} ...${propsOnglet} prenom=${prenom} setPrenom=${setPrenom} contactees=${contactees}
-          onRefaire=${() => ouvrirQuestionnaire(0)} onEffacer=${effacer} />`}
-      </main>
-      ${ecran === "app" && html`<${BarreOnglets} onglet=${onglet} setOnglet=${setOnglet} nbFavoris=${Object.keys(favoris).length} />`}
-      ${contact && html`<${ModaleContact} asso=${contact} onFermer=${() => setContact(null)} onToast=${setToast}
-        favori=${favoris[contact.id]} onFavori=${basculerFavori} onContact=${marquerContactee} />`}
-      <div role="status" aria-live="polite"
-        className=${`fixed left-1/2 -translate-x-1/2 bottom-28 z-[60] px-5 py-3 rounded-2xl bg-anthracite text-white font-semibold shadow-xl transition-all duration-300 ${toast ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3 pointer-events-none"}`}>
-        ${toast}
-      </div>
+  if (n < QUESTIONS.length) {
+    const q = QUESTIONS[n];
+    if (q.cle === "prenom") {
+      zone.innerHTML = `<div class="apparition">
+        <h2>${q.titre}</h2><p class="aide">${q.aide}</p>
+        <input id="qcm-prenom" class="champ-texte" maxlength="30" placeholder="Votre prénom" autocomplete="given-name" value="${echapper(qcm.prenom)}" />
+      </div>`;
+      const champ = $("#qcm-prenom");
+      champ.addEventListener("input", () => { qcm.prenom = champ.value; majSuivant(); });
+      champ.addEventListener("keydown", (e) => { if (e.key === "Enter" && qcm.prenom.trim()) suivant(); });
+      setTimeout(() => champ.focus(), 50);
+    } else {
+      zone.innerHTML = `<div class="apparition">
+        <h2>${q.titre}</h2><p class="aide">${q.aide}</p>
+        <div class="options">${q.options.map((o) => `
+          <button type="button" class="option" data-valeur="${o.id}" aria-pressed="${qcm.filtres[q.cle].includes(o.id)}">
+            <span class="pastille" style="background:${o.couleur}"><i data-lucide="${o.icone}"></i></span>
+            <span>${o.label}${o.detail ? `<small>${o.detail}</small>` : ""}</span>
+          </button>`).join("")}
+        </div></div>`;
+      zone.querySelectorAll(".option").forEach((b) => b.addEventListener("click", () => {
+        const liste = qcm.filtres[q.cle];
+        const v = b.dataset.valeur;
+        qcm.filtres[q.cle] = liste.includes(v) ? liste.filter((x) => x !== v) : [...liste, v];
+        b.setAttribute("aria-pressed", qcm.filtres[q.cle].includes(v));
+        majSuivant();
+      }));
+    }
+    $("#qcm-suivant").innerHTML = `Suivant <i data-lucide="arrow-right"></i>`;
+  } else {
+    // Étape de validation obligatoire : récapitulatif à cases à cocher
+    zone.innerHTML = `<div class="apparition">
+      <h2>Vos filtres, ${echapper(qcm.prenom.trim())}</h2>
+      <p class="aide">Vérifiez et ajustez vos choix avant d'accéder au site. Vous pourrez les changer à tout moment dans votre profil.</p>
+      ${casesFiltres(qcm.filtres, "recap")}
+      <p id="recap-erreur" class="message-erreur" hidden></p>
     </div>`;
+    brancherCases(zone, qcm.filtres, majSuivant);
+    $("#qcm-suivant").innerHTML = `Valider et découvrir <i data-lucide="check"></i>`;
+  }
+  icones();
+  majSuivant();
 }
 
-ReactDOM.createRoot(document.getElementById("root")).render(html`<${App} />`);
+function etapeValide() {
+  const n = qcm.etape;
+  if (n === 0) return qcm.prenom.trim().length > 0;
+  if (n < QUESTIONS.length) return qcm.filtres[QUESTIONS[n].cle].length > 0;
+  return QUESTIONS.slice(1).every((q) => qcm.filtres[q.cle].length > 0);
+}
+function majSuivant() {
+  $("#qcm-suivant").disabled = !etapeValide();
+  const err = $("#recap-erreur");
+  if (err) {
+    const manque = QUESTIONS.slice(1).filter((q) => !qcm.filtres[q.cle].length).map((q) => NOMS_FILTRES[q.cle]);
+    err.hidden = !manque.length;
+    err.textContent = manque.length ? `Cochez au moins une case dans : ${manque.join(", ")}.` : "";
+  }
+}
+function suivant() {
+  if (!etapeValide()) return;
+  if (qcm.etape < QUESTIONS.length) { qcm.etape++; afficherQCM(); return; }
+  // Validation finale
+  etat.connecte = true;
+  etat.profil.prenom = qcm.prenom.trim().slice(0, 30);
+  etat.filtres = qcm.filtres;
+  sauver();
+  $("#onboarding").hidden = true;
+  $("#app").hidden = false;
+  allerA("calendrier");
+  toast(`Bienvenue ${etat.profil.prenom} !`);
+}
+$("#qcm-suivant").addEventListener("click", suivant);
+$("#qcm-precedent").addEventListener("click", () => { if (qcm.etape > 0) { qcm.etape--; afficherQCM(); } });
+
+// Cases à cocher des filtres (réutilisées dans le récapitulatif et le profil)
+const NOMS_FILTRES = { themes: "Thématiques", types: "Type d'engagement", budgets: "Budget", zones: "Zone" };
+const GROUPES = [
+  { cle: "themes", icone: "heart", options: THEMES },
+  { cle: "types", icone: "repeat", options: TYPES },
+  { cle: "budgets", icone: "wallet", options: BUDGETS },
+  { cle: "zones", icone: "map-pin", options: ZONES },
+];
+function casesFiltres(filtres, prefixe) {
+  return GROUPES.map((g) => `
+    <div class="recap-groupe">
+      <h3><i data-lucide="${g.icone}"></i> ${NOMS_FILTRES[g.cle]}</h3>
+      <div class="cases">${g.options.map((o) => `
+        <label class="case"><input type="checkbox" data-groupe="${g.cle}" value="${o.id}" ${filtres[g.cle].includes(o.id) ? "checked" : ""} id="${prefixe}-${g.cle}-${o.id}" /> ${o.label}</label>`).join("")}
+      </div>
+    </div>`).join("");
+}
+function brancherCases(racine, filtres, apres) {
+  racine.querySelectorAll('input[type="checkbox"][data-groupe]').forEach((c) => c.addEventListener("change", () => {
+    const g = c.dataset.groupe;
+    filtres[g] = c.checked ? [...new Set([...filtres[g], c.value])] : filtres[g].filter((x) => x !== c.value);
+    apres();
+  }));
+}
+
+/* =========================================================
+   2. NAVIGATION
+   ========================================================= */
+let ongletActuel = "calendrier";
+function allerA(onglet) {
+  ongletActuel = onglet;
+  ["calendrier", "carte", "profil", "organisateur"].forEach((v) => ($(`#vue-${v}`).hidden = v !== onglet));
+  const actif = onglet === "organisateur" ? "profil" : onglet;
+  document.querySelectorAll(".nav-lien").forEach((b) => {
+    b.classList.toggle("actif", b.dataset.onglet === actif);
+    if (b.dataset.onglet === actif) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  if (onglet === "calendrier") afficherCalendrier();
+  if (onglet === "carte") afficherCarte();
+  if (onglet === "profil") afficherProfil();
+  if (onglet === "organisateur") afficherOrganisateur();
+  window.scrollTo({ top: 0 });
+  icones();
+}
+// Redessine l'onglet affiché (après un favori par exemple), sans remonter en haut ni recadrer la carte
+function rafraichir() {
+  if (ongletActuel === "calendrier") afficherCalendrier();
+  if (ongletActuel === "profil") afficherProfil();
+}
+document.querySelectorAll(".nav-lien").forEach((b) => b.addEventListener("click", () => allerA(b.dataset.onglet)));
+$("#retour-profil").addEventListener("click", () => allerA("profil"));
+
+// Tiroir ouvrable / rétractable (ordinateur)
+function majTiroir() {
+  $("#app").classList.toggle("menu-replie", etat.menuReplie);
+  const b = $("#tiroir-bouton");
+  b.setAttribute("aria-label", etat.menuReplie ? "Déplier le menu" : "Replier le menu");
+  b.innerHTML = `<i data-lucide="${etat.menuReplie ? "panel-left-open" : "panel-left-close"}"></i>`;
+  icones();
+  setTimeout(() => carte && carte.invalidateSize(), 300);
+}
+$("#tiroir-bouton").addEventListener("click", () => { etat.menuReplie = !etat.menuReplie; sauver(); majTiroir(); });
+
+/* =========================================================
+   3. ONGLET CALENDRIER
+   ========================================================= */
+const PAR_JOUR = 3;            // au-delà : bouton « Montrer plus »
+const joursDeplies = new Set();
+
+function etiquettes(ev) {
+  return `
+    ${ev.filtres.themes.map((t) => `<span class="etiquette" style="background:${themeDe(t).couleur}1f;color:${themeDe(t).couleur}">${themeDe(t).label}</span>`).join("")}
+    <span class="etiquette">${ev.filtres.type === "regulier" ? "Régulier" : "Ponctuel"}</span>
+    <span class="etiquette ${ev.prix == null ? "" : ev.prix ? "etiquette-prix" : "etiquette-gratuit"}">${prixTexte(ev.prix)}</span>
+    ${ev.recurrence ? `<span class="etiquette"><i data-lucide="repeat"></i> ${echapper(ev.recurrence)}</span>` : ""}
+    ${ev.ajoute ? `<span class="etiquette etiquette-ajout">Ajouté par vous</span>` : ""}`;
+}
+function ligneEvenement(ev) {
+  return `
+    <button type="button" class="evenement" data-ouvrir="${ev.id}">
+      <span class="evenement-heure">${ev.heure ? heureTexte(ev.heure) : "—"}</span>
+      <span class="evenement-corps">
+        <span class="evenement-titre">${echapper(ev.titre)}</span>
+        <span class="evenement-asso">${echapper(ev.asso)} · ${echapper(ev.quartier)}</span>
+        <span class="evenement-meta">${etiquettes(ev)}</span>
+      </span>
+      ${etat.favoris.includes(ev.id) ? `<span class="evenement-coeur" aria-label="Favori"><i data-lucide="heart" fill="currentColor"></i></span>` : ""}
+    </button>`;
+}
+
+function afficherCalendrier() {
+  const liste = evenementsVisibles();
+  const parDate = {};
+  liste.forEach((e) => (parDate[e.date] ||= []).push(e));
+  const dates = Object.keys(parDate);
+  $("#calendrier-resume").textContent = liste.length
+    ? `${liste.length} événement${liste.length > 1 ? "s" : ""} à venir selon vos filtres`
+    : "";
+
+  $("#calendrier-liste").innerHTML = dates.length ? dates.map((d) => {
+    const evs = parDate[d];
+    const deplie = joursDeplies.has(d);
+    const montres = deplie ? evs : evs.slice(0, PAR_JOUR);
+    const date = dateDe(d);
+    return `
+      <article class="jour">
+        <div class="jour-entete">
+          <div class="jour-date"><strong>${date.getDate()}</strong><span>${date.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</span></div>
+          <div><div class="jour-titre">${formaterDate(d)}</div><div class="jour-compte">${evs.length} événement${evs.length > 1 ? "s" : ""}</div></div>
+        </div>
+        ${montres.map(ligneEvenement).join("")}
+        ${evs.length > PAR_JOUR ? `<button type="button" class="montrer-plus" data-jour="${d}" aria-expanded="${deplie}">
+          ${deplie ? "Montrer moins" : `Montrer plus (${evs.length - PAR_JOUR})`} <i data-lucide="chevron-down"></i></button>` : ""}
+      </article>`;
+  }).join("") : `
+    <div class="vide"><i data-lucide="calendar-x"></i>
+      <p>Aucun événement à venir ne correspond à vos filtres.</p>
+      <button type="button" class="bouton bouton-secondaire" data-aller="profil"><i data-lucide="sliders-horizontal"></i> Modifier mes filtres</button>
+    </div>`;
+  icones();
+}
+$("#calendrier-liste").addEventListener("click", (e) => {
+  const ouvrir = e.target.closest("[data-ouvrir]");
+  if (ouvrir) return ouvrirFiche(ouvrir.dataset.ouvrir);
+  const plus = e.target.closest("[data-jour]");
+  if (plus) { const d = plus.dataset.jour; joursDeplies.has(d) ? joursDeplies.delete(d) : joursDeplies.add(d); afficherCalendrier(); }
+  const aller = e.target.closest("[data-aller]");
+  if (aller) allerA(aller.dataset.aller);
+});
+
+/* =========================================================
+   4. ONGLET CARTE (Leaflet + OpenStreetMap)
+   ========================================================= */
+let carte = null;
+let calqueMarqueurs = null;
+
+function afficherCarte() {
+  const liste = evenementsVisibles();
+  $("#carte-resume").textContent = `${liste.length} lieu${liste.length > 1 ? "x" : ""} selon vos filtres`;
+  if (typeof L === "undefined") {
+    $("#carte").innerHTML = `<div class="vide"><i data-lucide="wifi-off"></i><p>La carte n'a pas pu se charger (connexion Internet nécessaire).</p></div>`;
+    return;
+  }
+  if (!carte) {
+    carte = L.map("carte", { zoomControl: true }).setView([50.6292, 3.0573], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(carte);
+    calqueMarqueurs = L.layerGroup().addTo(carte);
+  }
+  calqueMarqueurs.clearLayers();
+  liste.forEach((ev) => {
+    const t = themeDe(ev.filtres.themes[0]);
+    const icone = L.divIcon({
+      className: "",
+      html: `<div class="marqueur" style="background:${t.couleur}"><i data-lucide="${t.icone}"></i></div>`,
+      iconSize: [38, 38], iconAnchor: [19, 38], popupAnchor: [0, -34],
+    });
+    L.marker([ev.lat, ev.lng], { icon: icone, title: ev.titre })
+      .bindPopup(`<span class="popup-titre">${echapper(ev.titre)}</span>
+        ${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })}${ev.heure ? ` · ${heureTexte(ev.heure)}` : ""} · ${prixTexte(ev.prix)}<br>
+        <button type="button" class="bouton bouton-principal popup-bouton" data-ouvrir="${ev.id}">Voir la fiche</button>`)
+      .addTo(calqueMarqueurs);
+  });
+  // la carte vient d'apparaître : recalculer sa taille, cadrer les marqueurs
+  setTimeout(() => {
+    carte.invalidateSize();
+    if (liste.length) carte.fitBounds(L.latLngBounds(liste.map((e) => [e.lat, e.lng])), { padding: [50, 50], maxZoom: 14 });
+    icones();
+  }, 50);
+}
+// Les icônes Lucide des marqueurs et le bouton des bulles
+$("#carte").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ouvrir]");
+  if (b) ouvrirFiche(b.dataset.ouvrir);
+});
+
+/* =========================================================
+   5. FICHE ÉVÉNEMENT (fenêtre modale)
+   ========================================================= */
+let elementAvantModale = null;
+function ouvrirFiche(id) {
+  const ev = trouverEvenement(id);
+  if (!ev) return;
+  elementAvantModale = document.activeElement;
+  const favori = etat.favoris.includes(ev.id);
+  const horaire = ev.heure ? ` · ${heureTexte(ev.heure)}${ev.heureFin ? ` – ${heureTexte(ev.heureFin)}` : ""}` : "";
+  $("#modale-contenu").innerHTML = `
+    <div class="evenement-meta">${etiquettes(ev)}</div>
+    <h2 id="modale-titre">${echapper(ev.titre)}</h2>
+    <p class="asso">${echapper(ev.asso)}</p>
+    <p class="description">${echapper(ev.description)}</p>
+    <ul class="infos">
+      <li><i data-lucide="calendar-days"></i><span><strong>${formaterDate(ev.date)}</strong>${horaire}</span></li>
+      <li><i data-lucide="map-pin"></i><span>${echapper(ev.lieu)}${ev.quartier ? ` (${echapper(ev.quartier)})` : ""}</span></li>
+      <li><i data-lucide="ticket"></i><span>${prixTexte(ev.prix)}</span></li>
+    </ul>
+    <div class="modale-actions">
+      ${ev.lien ? `<a class="bouton bouton-principal" href="${echapper(ev.lien)}" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i> S'inscrire / Voir sur le site officiel</a>` : ""}
+      <button type="button" class="bouton bouton-secondaire" id="bouton-favori" aria-pressed="${favori}">
+        <i data-lucide="heart" ${favori ? 'fill="currentColor"' : ""} style="color:var(--terracotta)"></i> ${favori ? "Retirer des favoris" : "Ajouter aux favoris"}
+      </button>
+    </div>
+    ${ev.source ? `<p class="source">Source : <a href="${echapper(ev.source)}" target="_blank" rel="noopener noreferrer">${echapper(new URL(ev.source).hostname.replace(/^www\./, ""))}</a>. Vérifiez sur le site officiel avant de vous déplacer.</p>` : ""}
+    ${ev.ajoute ? `<p class="source">Événement ajouté depuis l'espace association de cet appareil.</p>` : ""}`;
+  $("#bouton-favori").addEventListener("click", () => { basculerFavori(ev.id); ouvrirFiche(ev.id); });
+  $("#modale").hidden = false;
+  document.body.style.overflow = "hidden";
+  icones();
+  $(".modale-boite").focus();
+}
+function fermerFiche() {
+  if ($("#modale").hidden) return;
+  $("#modale").hidden = true;
+  document.body.style.overflow = "";
+  elementAvantModale?.focus?.();
+  rafraichir();
+}
+$("#modale").addEventListener("click", (e) => { if (e.target.closest("[data-fermer]")) fermerFiche(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") fermerFiche(); });
+
+function basculerFavori(id) {
+  const ajoute = !etat.favoris.includes(id);
+  etat.favoris = ajoute ? [...etat.favoris, id] : etat.favoris.filter((x) => x !== id);
+  sauver();
+  toast(ajoute ? "Ajouté aux favoris ♥" : "Retiré des favoris");
+}
+
+/* =========================================================
+   6. ONGLET PROFIL & PARAMÈTRES
+   ========================================================= */
+let confirmerDeconnexion = false;
+function afficherProfil() {
+  const p = etat.profil;
+  const favoris = etat.favoris.map(trouverEvenement).filter(Boolean)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const initiales = p.prenom.trim().split(/\s+/).map((m) => m[0]).join("").slice(0, 2).toUpperCase();
+
+  $("#profil-contenu").innerHTML = `
+    <div class="carte-blanche profil-tete">
+      <span class="avatar">${echapper(initiales) || '<i data-lucide="user-round"></i>'}</span>
+      <div><h2 style="margin:0">${echapper(p.prenom) || "Mon profil"}</h2>
+        <p class="sous-titre">${evenementsVisibles().length} événements à venir pour vous</p></div>
+    </div>
+
+    <button type="button" class="bandeau-orga" id="aller-orga">
+      <span class="icone-rond"><i data-lucide="megaphone"></i></span>
+      <span><strong>Passer en Espace Association / Organisateur</strong>
+        <span>${etat.abonnement ? "Abonnement actif : publiez un événement" : "Publiez vos événements sur " + APP_NAME}</span></span>
+      <i data-lucide="chevron-right" style="margin-left:auto"></i>
+    </button>
+
+    <section class="carte-blanche">
+      <h2><i data-lucide="sliders-horizontal"></i> Mes filtres</h2>
+      <div id="profil-filtres">${casesFiltres(etat.filtres, "profil")}</div>
+      <div class="ligne-actions">
+        <button type="button" class="bouton bouton-secondaire" id="relancer-qcm"><i data-lucide="rotate-ccw"></i> Relancer le questionnaire</button>
+      </div>
+    </section>
+
+    <section class="carte-blanche">
+      <h2><i data-lucide="heart"></i> Mes favoris</h2>
+      ${favoris.length ? favoris.map((ev) => `
+        <div class="favori-ligne">
+          <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
+            <span class="evenement-titre">${echapper(ev.titre)}</span>
+            <span class="evenement-asso">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })} · ${echapper(ev.asso)}${ev.date < aujourdhuiISO() ? " · passé" : ""}</span>
+          </button>
+          <button type="button" class="retirer" data-retirer="${ev.id}" aria-label="Retirer des favoris"><i data-lucide="heart" fill="currentColor"></i></button>
+        </div>`).join("") : `<p class="sous-titre">Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>`}
+    </section>
+
+    <section class="carte-blanche">
+      <h2><i data-lucide="settings"></i> Paramètres</h2>
+      <div class="parametre"><label for="param-prenom">Prénom</label><input type="text" id="param-prenom" maxlength="30" value="${echapper(p.prenom)}" /></div>
+      <div class="parametre"><label for="param-rappels">Afficher les événements passés dans mes favoris</label><input type="checkbox" class="interrupteur" id="param-rappels" ${p.rappels ? "checked" : ""} /></div>
+      <div class="parametre"><span>Compte</span><span class="sous-titre" style="margin:0">Enregistré sur cet appareil uniquement</span></div>
+      ${confirmerDeconnexion ? `
+        <div class="confirmation">
+          <p style="margin:0 0 10px;font-weight:600">Se déconnecter efface votre profil, vos filtres, vos favoris et vos événements ajoutés sur cet appareil.</p>
+          <div class="ligne-actions" style="margin:0">
+            <button type="button" class="bouton bouton-secondaire" id="annuler-deco">Annuler</button>
+            <button type="button" class="bouton bouton-principal" id="confirmer-deco"><i data-lucide="log-out"></i> Oui, me déconnecter</button>
+          </div>
+        </div>` : `
+        <div class="ligne-actions"><button type="button" class="bouton bouton-secondaire" id="deconnexion"><i data-lucide="log-out"></i> Se déconnecter</button></div>`}
+    </section>`;
+
+  // Favoris passés masqués si le paramètre est décoché
+  if (!p.rappels) $("#profil-contenu").querySelectorAll(".favori-ligne").forEach((l) => { if (l.textContent.includes("· passé")) l.hidden = true; });
+
+  brancherCases($("#profil-filtres"), etat.filtres, () => { sauver(); joursDeplies.clear(); $(".profil-tete .sous-titre").textContent = `${evenementsVisibles().length} événements à venir pour vous`; });
+  $("#relancer-qcm").addEventListener("click", ouvrirQCM);
+  $("#aller-orga").addEventListener("click", () => allerA("organisateur"));
+  const champPrenom = $("#param-prenom");
+  champPrenom.addEventListener("change", () => {
+    const v = champPrenom.value.trim().slice(0, 30);
+    if (!v) { champPrenom.value = p.prenom; return; }
+    etat.profil.prenom = v; sauver(); afficherProfil(); toast("Prénom enregistré");
+  });
+  $("#param-rappels").addEventListener("change", (e) => { etat.profil.rappels = e.target.checked; sauver(); afficherProfil(); });
+  $("#deconnexion")?.addEventListener("click", () => { confirmerDeconnexion = true; afficherProfil(); });
+  $("#annuler-deco")?.addEventListener("click", () => { confirmerDeconnexion = false; afficherProfil(); });
+  $("#confirmer-deco")?.addEventListener("click", seDeconnecter);
+  icones();
+}
+$("#profil-contenu").addEventListener("click", (e) => {
+  const o = e.target.closest("[data-ouvrir]");
+  if (o) return ouvrirFiche(o.dataset.ouvrir);
+  const r = e.target.closest("[data-retirer]");
+  if (r) { basculerFavori(r.dataset.retirer); afficherProfil(); }
+});
+
+function seDeconnecter() {
+  // Réinitialise la session de démo
+  try { localStorage.removeItem(CLE); } catch {}
+  const replie = etat.menuReplie;
+  etat = structuredClone(ETAT_VIDE);
+  etat.menuReplie = replie;
+  confirmerDeconnexion = false;
+  joursDeplies.clear();
+  ouvrirQCM();
+}
+
+/* =========================================================
+   7. ESPACE ORGANISATEUR
+   ========================================================= */
+const FORMULES = {
+  mois: { label: "Mensuel", prix: "2 €", unite: "/ mois", detail: "Sans engagement" },
+  an: { label: "Annuel", prix: "24 €", unite: "/ an", detail: "Même prix, une seule fois par an" },
+};
+let formuleChoisie = "an";
+let brouillon = null; // formulaire en cours (garde les valeurs pendant la vérification)
+
+function afficherOrganisateur() {
+  const zone = $("#organisateur-contenu");
+  if (!etat.abonnement) {
+    zone.innerHTML = `
+      <section class="carte-blanche">
+        <h2><i data-lucide="badge-check"></i> Abonnement association</h2>
+        <p style="margin:0">Pour publier, les associations soutiennent le site par un petit abonnement, à prix coûtant (modèle non lucratif).</p>
+        <div class="formules">${Object.entries(FORMULES).map(([id, f]) => `
+          <button type="button" class="formule" data-formule="${id}" aria-pressed="${formuleChoisie === id}">
+            <strong>${f.label}</strong>
+            <div class="prix">${f.prix} <small>${f.unite}</small></div>
+            <span class="sous-titre">${f.detail}</span>
+          </button>`).join("")}
+        </div>
+        <p><span class="badge-demo"><i data-lucide="info"></i> Démonstration : aucun paiement réel, aucune carte demandée</span></p>
+        <button type="button" class="bouton bouton-principal bouton-large" id="payer"><i data-lucide="credit-card"></i> Simuler le paiement (démo)</button>
+      </section>`;
+    zone.querySelectorAll("[data-formule]").forEach((b) => b.addEventListener("click", () => { formuleChoisie = b.dataset.formule; afficherOrganisateur(); }));
+    $("#payer").addEventListener("click", () => {
+      const b = $("#payer");
+      b.disabled = true;
+      b.innerHTML = `<i data-lucide="loader-circle" class="tourne"></i> Paiement simulé en cours…`;
+      icones();
+      setTimeout(() => {
+        etat.abonnement = { formule: formuleChoisie, depuis: aujourdhuiISO() };
+        sauver();
+        toast("Abonnement activé (démo) ✓");
+        afficherOrganisateur();
+      }, 1200);
+    });
+    icones();
+    return;
+  }
+
+  const f = FORMULES[etat.abonnement.formule];
+  const b = brouillon || { titre: "", asso: "", date: "", heure: "", heureFin: "", lieu: "", quartier: "", description: "", prix: "0", lien: "", themes: [], type: "ponctuel" };
+  const miens = etat.evenementsAjoutes.slice().sort((x, y) => x.date.localeCompare(y.date));
+  zone.innerHTML = `
+    <section class="carte-blanche">
+      <h2><i data-lucide="badge-check" class="ok"></i> Abonnement ${f.label.toLowerCase()} actif</h2>
+      <p class="sous-titre" style="margin:0">${f.prix} ${f.unite} · depuis le ${formaterDate(etat.abonnement.depuis, { day: "numeric", month: "long", year: "numeric" })} · démonstration</p>
+    </section>
+
+    <section class="carte-blanche">
+      <h2><i data-lucide="calendar-plus"></i> Ajouter un événement</h2>
+      <form id="form-evenement" class="formulaire" novalidate>
+        <label>Titre de l'événement<input name="titre" required maxlength="80" value="${echapper(b.titre)}" placeholder="Ex. Collecte de jouets de Noël" /></label>
+        <label>Nom de l'association<input name="asso" required maxlength="80" value="${echapper(b.asso)}" /></label>
+        <div class="deux">
+          <label>Date<input type="date" name="date" required min="${aujourdhuiISO()}" value="${echapper(b.date)}" /></label>
+          <div class="deux">
+            <label>Début<input type="time" name="heure" value="${echapper(b.heure)}" /></label>
+            <label>Fin<input type="time" name="heureFin" value="${echapper(b.heureFin)}" /></label>
+          </div>
+        </div>
+        <div class="deux">
+          <label>Adresse<input name="lieu" required maxlength="120" value="${echapper(b.lieu)}" placeholder="Ex. Place de la République" /></label>
+          <label>Quartier ou ville
+            <select name="quartier" required>
+              <option value="">Choisir…</option>
+              ${QUARTIERS.map((q) => `<option value="${q.nom}" ${b.quartier === q.nom ? "selected" : ""}>${q.nom}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+        <label>Description<textarea name="description" rows="3" required maxlength="500">${echapper(b.description)}</textarea></label>
+        <div class="deux">
+          <label>Prix en euros (0 = gratuit)<input type="number" name="prix" min="0" step="0.5" value="${echapper(b.prix)}" /></label>
+          <label>Lien vers le site officiel<input type="url" name="lien" required value="${echapper(b.lien)}" placeholder="https://…" /></label>
+        </div>
+        <fieldset>
+          <legend>Thématiques (2 maximum)</legend>
+          <div class="cases">${THEMES.map((t) => `<label class="case"><input type="checkbox" name="themes" value="${t.id}" ${b.themes.includes(t.id) ? "checked" : ""} /> ${t.label}</label>`).join("")}</div>
+        </fieldset>
+        <fieldset>
+          <legend>Type d'engagement</legend>
+          <div class="cases">${TYPES.map((t) => `<label class="case"><input type="radio" name="type" value="${t.id}" ${b.type === t.id ? "checked" : ""} /> ${t.label}</label>`).join("")}</div>
+        </fieldset>
+        <div id="verification"></div>
+        <button type="submit" class="bouton bouton-principal bouton-large" id="publier"><i data-lucide="shield-check"></i> Vérifier et publier</button>
+      </form>
+    </section>
+
+    ${miens.length ? `<section class="carte-blanche">
+      <h2><i data-lucide="list"></i> Mes événements publiés</h2>
+      ${miens.map((ev) => `
+        <div class="favori-ligne">
+          <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
+            <span class="evenement-titre">${echapper(ev.titre)}</span>
+            <span class="evenement-asso">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })} · ${echapper(ev.quartier)}</span>
+          </button>
+          <button type="button" class="retirer" data-supprimer="${ev.id}" aria-label="Supprimer cet événement"><i data-lucide="trash-2"></i></button>
+        </div>`).join("")}
+    </section>` : ""}`;
+
+  const form = $("#form-evenement");
+  form.addEventListener("submit", (e) => { e.preventDefault(); verifierEtPublier(form); });
+  // Avertissement immédiat si trop de thématiques
+  form.querySelectorAll('input[name="themes"]').forEach((c) => c.addEventListener("change", () => {
+    const n = form.querySelectorAll('input[name="themes"]:checked').length;
+    if (n > 2) toast("2 thématiques maximum, pour que chaque événement reste bien ciblé");
+  }));
+  icones();
+}
+$("#organisateur-contenu").addEventListener("click", (e) => {
+  const o = e.target.closest("[data-ouvrir]");
+  if (o) return ouvrirFiche(o.dataset.ouvrir);
+  const s = e.target.closest("[data-supprimer]");
+  if (s) {
+    etat.evenementsAjoutes = etat.evenementsAjoutes.filter((x) => x.id !== s.dataset.supprimer);
+    etat.favoris = etat.favoris.filter((x) => x !== s.dataset.supprimer);
+    sauver(); toast("Événement retiré"); afficherOrganisateur();
+  }
+});
+
+// Vérification automatique (anti-abus) avant publication
+function verifierEtPublier(form) {
+  const d = new FormData(form);
+  brouillon = {
+    titre: (d.get("titre") || "").trim(), asso: (d.get("asso") || "").trim(), date: d.get("date") || "",
+    heure: d.get("heure") || "", heureFin: d.get("heureFin") || "", lieu: (d.get("lieu") || "").trim(),
+    quartier: d.get("quartier") || "", description: (d.get("description") || "").trim(), prix: d.get("prix") || "0",
+    lien: (d.get("lien") || "").trim(), themes: d.getAll("themes"), type: d.get("type") || "ponctuel",
+  };
+  const b = brouillon;
+  let url = null;
+  try { url = new URL(b.lien); if (!/^https?:$/.test(url.protocol)) url = null; } catch { url = null; }
+  const prix = Number(b.prix);
+
+  const controles = [
+    { ok: b.titre && b.asso && b.lieu && b.quartier && b.description, texte: "Tous les champs obligatoires sont remplis" },
+    { ok: b.themes.length >= 1 && b.themes.length <= 2, texte: b.themes.length > 2 ? `Trop de thématiques (${b.themes.length}) : 2 maximum pour éviter d'apparaître partout` : b.themes.length ? "Thématiques ciblées (2 maximum)" : "Choisissez au moins une thématique" },
+    { ok: b.date && b.date >= aujourdhuiISO(), texte: b.date ? (b.date >= aujourdhuiISO() ? `Date à venir : ${formaterDate(b.date)}` : "La date est déjà passée") : "Indiquez une date" },
+    { ok: !b.heure || !b.heureFin || b.heureFin > b.heure, texte: "Horaires cohérents" },
+    { ok: !!url, texte: url ? `Lien officiel valide (${url.hostname.replace(/^www\./, "")})` : "Le lien doit commencer par https://" },
+    { ok: Number.isFinite(prix) && prix >= 0 && prix <= 500, texte: "Prix cohérent" },
+  ];
+
+  const zone = $("#verification");
+  const bouton = $("#publier");
+  bouton.disabled = true;
+  zone.innerHTML = `<div class="verification"><strong><i data-lucide="loader-circle" class="tourne"></i> Vérification automatique en cours…</strong></div>`;
+  icones();
+
+  setTimeout(() => {
+    const tousOk = controles.every((c) => c.ok);
+    zone.innerHTML = `<div class="verification">
+      <strong class="${tousOk ? "ok" : "ko"}">${tousOk ? "Vérifié ✓" : "À corriger avant publication"}</strong>
+      <ul>${controles.map((c) => `<li class="${c.ok ? "ok" : "ko"}"><i data-lucide="${c.ok ? "circle-check" : "circle-x"}"></i> ${echapper(c.texte)}</li>`).join("")}</ul>
+      ${tousOk ? `<p class="sous-titre" style="margin:8px 0 0">Pensez à vérifier que la date figure bien sur la page de votre lien.</p>` : ""}
+    </div>`;
+    bouton.disabled = false;
+    icones();
+    if (!tousOk) return;
+
+    const q = QUARTIERS.find((x) => x.nom === b.quartier);
+    // léger décalage pour que deux événements du même quartier ne se superposent pas sur la carte
+    const decalage = () => (Math.random() - 0.5) * 0.004;
+    const ev = {
+      id: `ajout-${Date.now()}`, ajoute: true,
+      titre: b.titre, asso: b.asso, description: b.description, date: b.date, heure: b.heure || null, heureFin: b.heureFin || null,
+      lieu: b.lieu, quartier: q.nom, lat: q.lat + decalage(), lng: q.lng + decalage(), prix: prix || 0,
+      filtres: { themes: b.themes, type: b.type, zone: q.zone }, lien: url.href, source: null,
+    };
+    setTimeout(() => {
+      etat.evenementsAjoutes.push(ev);
+      sauver();
+      brouillon = null;
+      const visible = correspond(ev);
+      toast(visible ? "Événement publié : il apparaît dans le Calendrier et sur la Carte" : "Publié ! (hors de vos propres filtres)");
+      afficherOrganisateur();
+    }, 900);
+  }, 1100);
+}
+
+/* =========================================================
+   DÉMARRAGE
+   ========================================================= */
+majTiroir();
+if (etat.connecte) { $("#app").hidden = false; allerA("calendrier"); }
+else ouvrirQCM();

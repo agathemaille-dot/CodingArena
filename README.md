@@ -2,47 +2,39 @@
 
 Hackathon Vibe Coding Arena
 
-## Le projet — « ITAK »
+## Le projet — « LilleAsso »
 
-**Arène 2 · Tech for Good.** ITAK met en relation les citoyens avec les **associations
-caritatives de Lille et de la métropole lilloise (MEL)** : on répond à 4 questions
-et l'appli propose les 5 à 6 associations qui vous ressemblent, avec leurs coordonnées.
-
-**Problème :** beaucoup de gens veulent donner de leur temps mais ne savent pas
-quelle association choisir, ni qui contacter.
+**Arène 2 · Tech for Good.** LilleAsso répertorie les **événements associatifs de Lille et de la
+métropole lilloise (MEL)** : on répond à un court questionnaire et le site montre les événements
+ponctuels ou les engagements réguliers qui correspondent à ses envies.
+Le cahier des charges complet est dans [`architecture.txt`](architecture.txt).
 
 ### Le parcours
 
-1. **Accueil** : « Trouvez l'association lilloise qui vous ressemble en 1 minute ».
-2. **Questionnaire** (une question à la fois) : causes → disponibilités → zone et distance → envies et compétences.
-3. **4 onglets**, qui ne montrent que les 5 à 6 associations choisies grâce au questionnaire :
-   - **Carte** : les associations sur la carte (couleur = cause) et leurs fiches en dessous, avec **Rejoindre / S'affilier**.
-   - **Calendrier** : une semaine type croisée avec vos disponibilités (horaires d'accueil publiés, ou créneaux indicatifs) et les prochaines dates publiées.
-   - **Chat** : l'assistant ITAK répond à partir des données (qui est dispo le samedi, la plus proche, les contacts…).
-   - **Profil** : prénom, réponses au questionnaire, associations mises en favori ou contactées.
-4. **Contact** : email, téléphone, adresse, site et lien d'inscription, bouton « Copier l'email ».
+1. **Questionnaire** : prénom, thématiques, type d'engagement (ponctuel / régulier), budget, zone,
+   puis un récapitulatif à cases à cocher pour valider ses filtres.
+2. **3 onglets** (barre en bas sur mobile, menu tiroir à gauche sur ordinateur) :
+   - **Calendrier** : une carte par date, façon Doctolib, avec « Montrer plus » au-delà de 3 événements.
+   - **Carte** : les événements sur une carte Leaflet / OpenStreetMap.
+   - **Profil** : mes filtres, mes favoris, paramètres, déconnexion, accès à l'espace association.
+3. **Fiche d'un événement** : description, date et heure, lieu, prix, favori, lien vers le site officiel.
+4. **Espace association** : abonnement simulé (2 €/mois ou 24 €/an, sans aucun paiement réel),
+   ajout d'un événement et vérification automatique (2 thématiques maximum, date à venir, lien valide).
 
-Tout est enregistré sur l'appareil (localStorage), sans compte ; le profil permet de tout effacer.
+Tout est enregistré sur l'appareil (localStorage), sans compte serveur.
 
 ### Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Charge React 18, Tailwind CSS, Lucide, MapLibre (CDN), la palette ITAK et les fichiers ci-dessous |
-| `mockAssociations.js` | 10 vraies associations de la MEL (coordonnées relevées sur leurs sites officiels, lien dans `source`), leur agenda publié, et la fonction de filtrage `rechercherAssociations()` |
-| `composants.js` | Éléments partagés : icônes, en-tête, carte d'association, fenêtre de contact |
-| `questionnaire.js` | Accueil, questionnaire en 4 étapes, chargement |
-| `carte.js` / `calendrier.js` / `chat.js` / `profil.js` | Les 4 onglets |
-| `app.js` | Assemblage, navigation et enregistrement sur l'appareil |
+| `index.html` | Structure des pages et des onglets, chargement de Leaflet et Lucide (CDN) |
+| `style.css` | Charte graphique (couleurs en variables dans `:root`), responsive mobile / ordinateur |
+| `data.js` | Nom du site (`APP_NAME`), filtres, quartiers et **vrais événements** (lien `source` pour chacun) |
+| `app.js` | Toute la logique : questionnaire, filtres, calendrier, carte, favoris, espace association |
 | `logo.svg` | Le logo |
 
-Les écrans sont écrits en React avec `htm` (syntaxe proche du JSX, sans compilation).
-
-Pour brancher une vraie API plus tard, il suffit de modifier `rechercherAssociations()` dans
-`mockAssociations.js` (exemple de `fetch` en commentaire).
-
-Aucune installation : pas de Node.js, pas de build. L'appli s'ouvre même en double-cliquant sur `index.html`
-(connexion Internet nécessaire pour les bibliothèques).
+HTML, CSS et JavaScript classiques : pas de framework, pas d'installation. Le site s'ouvre en
+double-cliquant sur `index.html` (connexion Internet nécessaire pour la carte et les icônes).
 
 ## L'équipe
 
