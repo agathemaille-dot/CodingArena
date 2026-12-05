@@ -728,24 +728,24 @@ if (!MOINS_ANIMATIONS) {
   window.addEventListener("resize", parallaxe);
 }
 
-/* Photos haute définition publiées par les associations caritatives (au moins 1 500 px de large,
-   nettes même sur écran Retina). « cadre » = point de la photo à garder visible au recadrage. */
+/* Photos haute définition publiées par de petites associations du Nord sur leur propre site
+   (au moins 2 000 px de large, nettes même sur écran Retina). « cadre » = point de la photo à garder visible au recadrage. */
 const PHOTOS = {
-  distribution: { src: "https://www.restosducoeur.org/wp-content/uploads/2016/02/yc_toulouse_jpeg_hd_185-scaled-1.jpg", legende: "Distribution alimentaire des Restos du Cœur", credit: "Restos du Cœur", cadre: "50% 45%" },
-  maraude: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/maraude-ad31-toulouse-copy-yann-castanier-scaled-1.jpg", legende: "Maraude des Restos du Cœur", credit: "Restos du Cœur / Yann Castanier", cadre: "45% 50%" },
-  noel: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/01/%E2%94%AC%C2%AEBarbara_Grossmann_repas_noe%E2%95%A0el_2024_-214-1.jpg", legende: "Repas de Noël des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres / Barbara Grossmann", cadre: "40% 28%" },
-  collecte: { src: "https://www.restosducoeur.org/wp-content/uploads/2025/03/ad75-collecte-recadre-2048x1058.jpg", legende: "Collecte des Restos du Cœur", credit: "Restos du Cœur", cadre: "35% 40%" },
-  equipe: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/reportage-ad31-toulouse-copy-yanne-castanier-scaled.jpg", legende: "Une équipe de bénévoles des Restos du Cœur", credit: "Restos du Cœur / Yann Castanier", cadre: "50% 45%" },
-  repas: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/distribution-de-repas-chauds-ad76-copyright-nicolas-tanne-dsc02491-1-scaled-1.jpg", legende: "Bénévoles d'une distribution de repas chauds des Restos du Cœur", credit: "Restos du Cœur / Nicolas Tanne", cadre: "50% 42%" },
-  lidl: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/02/collecte-nationale-2024-lidl-reuilly-diderotcollecte-nationale-2024-lidl-reuilly-diderotimg_8782.jpg", legende: "Collecte nationale des Restos du Cœur", credit: "Restos du Cœur", cadre: "55% 35%" },
-  sourires: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/04/engagements-bv-1500.jpg", legende: "Bénévole et personne accompagnée, Petits Frères des Pauvres", credit: "Petits Frères des Pauvres", cadre: "50% 30%" },
-  bal: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2026/09/CM_13092026-CMFR3728_HD.jpg", legende: "Bal populaire des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres / Cyril Marcilhacy", cadre: "50% 25%" },
-  promenade: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2026/09/CM_15072026-CMFR7836_HD.jpg", legende: "Promenade avec un bénévole des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres / Cyril Marcilhacy", cadre: "50% 45%" },
-  sortie: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2026/08/journee-evasion-chantilly.jpg", legende: "Journée évasion à Chantilly, Petits Frères des Pauvres", credit: "Petits Frères des Pauvres", cadre: "50% 62%" },
-  petanque: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2026/10/BDH_29092026_380_L1066314-e1792570395441.jpg", legende: "Tournoi de pétanque des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres", cadre: "50% 55%" },
+  galette: { src: "https://www.lepartenariat.org/wp-content/uploads/2026/03/Galette-scaled.jpg", legende: "Les bénévoles du Partenariat (Lille) à la galette des rois", credit: "Le Partenariat", cadre: "50% 50%" },
+  plantationLille: { src: "https://planteurs-volontaires.com/wp-content/uploads/2026/01/20250215_Lille-scaled.jpg", legende: "Plantation d'arbres dans un parc de Lille avec les Planteurs Volontaires", credit: "Planteurs Volontaires", cadre: "50% 60%" },
+  jardin: { src: "https://www.les-saprophytes.org/wp-content/uploads/2024/09/IMG_1907.jpg", legende: "Construction d'un jardin partagé avec les habitants, Les Saprophytes (métropole lilloise)", credit: "Les Saprophytes", cadre: "50% 65%" },
+  haie: { src: "https://planteurs-volontaires.com/wp-content/uploads/2025/11/DSC03518-scaled.jpg", legende: "Plantation d'une haie dans le Nord avec les Planteurs Volontaires", credit: "Planteurs Volontaires", cadre: "60% 50%" },
+  stands: { src: "https://www.lepartenariat.org/wp-content/uploads/2026/07/Animations-et-presentation-des-projets-scaled.jpeg", legende: "Présentation des projets solidaires au Partenariat (Lille)", credit: "Le Partenariat", cadre: "50% 50%" },
+  atelier: { src: "https://www.lianescooperation.org/wp-content/uploads/sites/9/2026/11/IMG_9589-scaled.jpg", legende: "Atelier collectif chez Lianes Coopération (Lille)", credit: "Lianes Coopération", cadre: "50% 40%" },
+  reparation: { src: "https://astuce-roubaix.fr/wp-content/uploads/2024/02/home-carousel-repair-cafe-roubaix.jpg", legende: "Repair café de l'association ASTUCE à Roubaix", credit: "ASTUCE Roubaix", cadre: "50% 50%" },
+  velo: { src: "https://droitauvelo.org/IMG/jpg/illu_site_01.jpg", legende: "Vélo-école pour adultes de l'ADAV – Droit au vélo (Lille)", credit: "ADAV – Droit au vélo", cadre: "50% 60%" },
+  gaia: { src: "https://www.lepartenariat.org/wp-content/uploads/2026/07/IMG_6612-scaled.jpeg", legende: "Visite du village sénégalais reconstitué au Centre Gaïa du Partenariat (Lille)", credit: "Le Partenariat", cadre: "50% 55%" },
+  maraude: { src: "https://humanitaide.fr/wp-content/uploads/2020/10/IMG_5569-scaled.jpg", legende: "Maraude des bénévoles d'Humanit'Aide (métropole lilloise)", credit: "Humanit'Aide", cadre: "50% 60%" },
+  tonte: { src: "https://insersol.fr/wp-content/uploads/2026/11/amenagement-entretien-espaces-verts-tonte-autoportee-insersol-scaled.webp", legende: "Entretien d'espaces verts avec Insersol (Lille)", credit: "Insersol", cadre: "70% 40%" },
+  espacesVerts: { src: "https://insersol.fr/wp-content/uploads/2026/11/aci-insersol-entretien-espaces-verts-hestia-2025-scaled.webp", legende: "Chantier d'espaces verts d'Insersol dans une résidence de la métropole", credit: "Insersol", cadre: "40% 60%" },
 };
 // Photo du pied de page : une différente sur chaque page (jamais déjà utilisée ailleurs)
-const PIED_PHOTOS = { accueil: "maraude", calendrier: "bal", carte: "promenade", profil: "sortie", organisateur: "petanque" };
+const PIED_PHOTOS = { accueil: "velo", calendrier: "gaia", carte: "maraude", profil: "tonte", organisateur: "espacesVerts" };
 // Image cadrée (le cadrage est porté par la balise, la parallaxe ne touche que le déplacement)
 const imgPhoto = (ph, chargement = "lazy") =>
   `<img src="${ph.src}" alt="${echapper(ph.legende)}" loading="${chargement}" referrerpolicy="no-referrer" style="object-position:${ph.cadre}" onerror="this.remove()" />`;
@@ -754,7 +754,7 @@ const imgPhoto = (ph, chargement = "lazy") =>
 function afficherHeros() {
   const n = evenementsVisibles().length;
   // Diaporama : photos nettes de bénévoles (les affiches des événements seraient floues ou coupées)
-  const diapos = [PHOTOS.equipe, PHOTOS.repas, PHOTOS.lidl];
+  const diapos = [PHOTOS.galette, PHOTOS.plantationLille, PHOTOS.jardin];
   $("#haut").innerHTML = `
     <div class="heros heros-site">
       <div class="heros-texte">
@@ -780,13 +780,13 @@ const SOURCES = {
   rs: { nom: "Recherches & Solidarités, La France bénévole 2025 (bénévoles des Restos du Cœur, de la Croix-Rouge, du CCFD-Terre Solidaire et des Petits Frères des Pauvres)", lien: "https://recherches-solidarites.org/wp-content/uploads/2025/05/La-France-benevole-26-05-2025.pdf" },
 };
 const ENGAGER = [
-  { photo: PHOTOS.distribution, chiffre: "71 %", titre: "des associations de la région ont du mal à recruter des bénévoles de terrain",
+  { photo: PHOTOS.haie, chiffre: "71 %", titre: "des associations de la région ont du mal à recruter des bénévoles de terrain",
     texte: "Le premier frein cité, c'est le temps. Une heure, une seule fois, c'est déjà une vraie aide.", source: "orva" },
-  { photo: PHOTOS.sourires, chiffre: "69 %", titre: "des bénévoles solidaires citent d'abord le contact et les échanges",
+  { photo: PHOTOS.stands, chiffre: "69 %", titre: "des bénévoles solidaires citent d'abord le contact et les échanges",
     texte: "Venir une seule fois, c'est déjà rencontrer du monde : la moitié parle aussi de convivialité.", source: "rs" },
-  { photo: PHOTOS.noel, chiffre: "74 %", titre: "peinent à trouver des bénévoles pour les responsabilités : présidence, trésorerie, secrétariat",
+  { photo: PHOTOS.atelier, chiffre: "74 %", titre: "peinent à trouver des bénévoles pour les responsabilités : présidence, trésorerie, secrétariat",
     texte: "Les freins cités : le temps passé à l'administratif, la peur des responsabilités et le manque de formation.", source: "orva" },
-  { photo: PHOTOS.collecte, chiffre: "85 %", titre: "s'engagent pour être utiles et agir pour les autres",
+  { photo: PHOTOS.reparation, chiffre: "85 %", titre: "s'engagent pour être utiles et agir pour les autres",
     texte: "Et 62 % citent « être efficace et utile » parmi leurs principales satisfactions.", source: "rs" },
 ];
 const ENGAGER_CHIFFRES = [
@@ -870,7 +870,7 @@ function afficherUne() {
 
 // Bas de page : grande photo puis pied marron
 function afficherPied() {
-  const ph = PHOTOS[PIED_PHOTOS[pageActive]] || PHOTOS.maraude;
+  const ph = PHOTOS[PIED_PHOTOS[pageActive]] || PHOTOS.velo;
   $("#pied").innerHTML = `
     <figure class="pied-photo">${imgPhoto(ph)}<figcaption>${ph.legende} · Photo : ${ph.credit}</figcaption></figure>
     <div class="pied-bloc">
