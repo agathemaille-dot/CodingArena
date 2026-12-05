@@ -628,3 +628,38 @@ html { scroll-behavior: smooth; }
 .pied-colonnes a, .pied-colonnes button { color: var(--beurre); background: none; border: 0; padding: 0; text-align: left; justify-self: start; }
 .pied-colonnes a:hover, .pied-colonnes button:hover { text-decoration: underline; color: var(--jaune); }
 .pied-mention { margin: 32px 0 0; font-size: .8rem; opacity: .7; }
+
+/* =========================================================
+   POURQUOI S'ENGAGER : damier photo / chiffre, puis grands chiffres
+   (mise en page inspirée du modèle CogniBloom)
+   ========================================================= */
+#vue-engager { background: var(--surface); border-radius: 30px; padding: 26px 16px 20px; }
+@media (min-width: 900px) { #vue-engager { padding: 44px 40px 40px; } }
+.engager-entete h1 { max-width: 16ch; }
+.damier { display: grid; gap: 12px; }
+.damier-ligne { display: grid; gap: 12px; }
+@media (min-width: 760px) {
+  .damier-ligne { grid-template-columns: 1fr 1fr; }
+  .damier-ligne.inverse .damier-photo { order: 2; }
+}
+.damier-photo { position: relative; margin: 0; border-radius: 26px; overflow: hidden; min-height: 280px; background: var(--latte); }
+.damier-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.damier-photo figcaption { position: absolute; left: 12px; right: 12px; bottom: 10px; font-size: .7rem; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.damier-photo.sans-photo figcaption { display: none; }
+.damier-texte { border-radius: 26px; padding: 26px 24px; display: flex; flex-direction: column; justify-content: center; gap: 10px; color: var(--accent); }
+@media (min-width: 900px) { .damier-texte { padding: 40px 36px; min-height: 340px; } }
+.damier-beurre { background: var(--beurre); }
+.damier-jaune { background: var(--jaune); }
+.damier-chiffre { font-family: var(--titres); font-weight: 800; font-size: clamp(3.4rem, 10vw, 5.6rem); line-height: .9; letter-spacing: -0.05em; }
+.damier-texte h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.08; letter-spacing: -0.03em; }
+.damier-texte p { margin: 0; font-size: 1.02rem; max-width: 44ch; }
+.engager-source { font-size: .75rem; color: var(--accent); opacity: .75; text-decoration: underline; text-underline-offset: 2px; }
+.engager-source:hover { opacity: 1; }
+.grands-chiffres { display: grid; margin-top: 36px; }
+@media (min-width: 760px) { .grands-chiffres { grid-template-columns: repeat(3, 1fr); } }
+.grand-chiffre { padding: 20px 8px; text-align: center; display: grid; gap: 8px; justify-items: center; align-content: start; }
+.grand-chiffre + .grand-chiffre { border-top: 1.5px solid var(--separateur); }
+@media (min-width: 760px) { .grand-chiffre + .grand-chiffre { border-top: 0; border-left: 1.5px solid var(--separateur); } }
+.grand-chiffre strong { font-family: var(--titres); font-weight: 800; font-size: clamp(2.8rem, 6vw, 4.2rem); line-height: 1; letter-spacing: -0.045em; color: var(--accent); }
+.grand-chiffre p { margin: 0; max-width: 30ch; color: var(--texte-doux); }
+.engager-action { display: flex; justify-content: center; margin-top: 20px; }

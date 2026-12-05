@@ -231,6 +231,7 @@ function brancherCases(racine, filtres, apres) {
    puis toutes les sections les unes sous les autres. Les éléments en plus (en-tête, accueil,
    chiffres, « à la une », pied de page) sont créés ici pour ne pas toucher à index.html. */
 const SECTIONS = [
+  { id: "engager", label: "S'engager" },
   { id: "calendrier", label: "Calendrier" },
   { id: "carte", label: "Carte" },
   { id: "profil", label: "Profil" },
@@ -260,6 +261,11 @@ function construireSite() {
   heros.className = "section-heros";
   main.insertBefore(heros, main.firstChild);
 
+  const engager = document.createElement("section");
+  engager.id = "vue-engager";
+  engager.className = "vue";
+  main.insertBefore(engager, $("#vue-calendrier"));
+
   const chiffres = document.createElement("section");
   chiffres.id = "vue-chiffres";
   chiffres.className = "vue";
@@ -276,7 +282,7 @@ function construireSite() {
   pied.id = "pied";
   app.insertBefore(pied, $(".barre-bas"));
 
-  ["calendrier", "carte", "chiffres", "une", "organisateur", "profil"].forEach((v) => ($(`#vue-${v}`).hidden = false));
+  ["engager", "calendrier", "carte", "chiffres", "une", "organisateur", "profil"].forEach((v) => ($(`#vue-${v}`).hidden = false));
 
   // Clics sur les onglets, le logo et les boutons qui mènent à une section
   app.addEventListener("click", (e) => {
@@ -302,7 +308,7 @@ function construireSite() {
       });
     });
   }, { rootMargin: "-45% 0px -50% 0px" });
-  ["haut", "vue-calendrier", "vue-carte", "vue-chiffres", "vue-une", "vue-organisateur", "vue-profil"].forEach((id) => observateur.observe(document.getElementById(id)));
+  ["haut", "vue-engager", "vue-calendrier", "vue-carte", "vue-chiffres", "vue-une", "vue-organisateur", "vue-profil"].forEach((id) => observateur.observe(document.getElementById(id)));
   window.addEventListener("scroll", () => entete.classList.toggle("defile", window.scrollY > 10), { passive: true });
 }
 
@@ -323,6 +329,7 @@ function ouvrirSite() {
   construireSite();
   $("#app").hidden = false;
   afficherHeros();
+  afficherEngager();
   afficherCalendrier();
   afficherCarte();
   afficherChiffres();
@@ -649,6 +656,56 @@ function afficherHeros() {
         ${v ? `<button type="button" class="heros-credit" data-ouvrir="${v.id}">${echapper(v.titre)} · Image : ${echapper(v.credit || "")}</button>` : ""}
       </figure>
     </div>`;
+}
+
+/* Pourquoi s'engager : chiffres réels d'associations caritatives présentes à Lille, à côté
+   de photos publiées par ces associations. Chaque chiffre renvoie à sa source officielle. */
+const SOURCES = {
+  restos: { nom: "Restos du Cœur Hauts-de-France, 41e campagne", lien: "https://www.restosducoeur.org/wp-content/uploads/2016/04/dr01-hauts-de-france-2025-interactif.pdf" },
+  pfp: { nom: "Petits Frères des Pauvres, rapport d'activité 2025 Hauts-de-France", lien: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/01/RA2025-HdF_web.pdf" },
+  rs: { nom: "Recherches & Solidarités, La France bénévole 2025 (bénévoles des Restos du Cœur, de la Croix-Rouge, du CCFD-Terre Solidaire et des Petits Frères des Pauvres)", lien: "https://recherches-solidarites.org/wp-content/uploads/2025/05/La-France-benevole-26-05-2025.pdf" },
+};
+const ENGAGER = [
+  { photo: { src: "https://www.restosducoeur.org/wp-content/uploads/2016/04/distribution-alimentaire-zelenski-_o9a3505copy-pascal-vila-1-1024x683-1.jpg", legende: "Distribution alimentaire des Restos du Cœur", credit: "Restos du Cœur / Pascal Vila" }, chiffre: "8 257", titre: "bénévoles aux Restos du Cœur dans les Hauts-de-France",
+    texte: "Ensemble, ils ont servi 16,2 millions de repas en 2024-2025. Chaque paire de bras compte.", source: "restos" },
+  { photo: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/maraude-ad31-toulouse-copy-yann-castanier-scaled-1-1536x1024.jpg", legende: "Maraude des Restos du Cœur", credit: "Restos du Cœur / Yann Castanier" }, chiffre: "69 %", titre: "des bénévoles solidaires citent d'abord le contact et les échanges",
+    texte: "Venir une seule fois, c'est déjà rencontrer du monde : la moitié parle aussi de convivialité.", source: "rs" },
+  { photo: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/01/%E2%94%AC%C2%AEBarbara_Grossmann_repas_noe%E2%95%A0el_2024_-214-1.jpg", legende: "Repas de Noël des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres / Barbara Grossmann" }, chiffre: "216", titre: "nouveaux bénévoles aux Petits Frères des Pauvres en 2025",
+    texte: "Ils font partie des 871 bénévoles de la région qui accompagnent des personnes âgées isolées.", source: "pfp" },
+  { photo: { src: "https://www.restosducoeur.org/wp-content/uploads/2016/04/rueil-malmaison_espace-petite-enfance_copypascal-vila27-1.jpg", legende: "Espace petite enfance des Restos du Cœur", credit: "Restos du Cœur / Pascal Vila" }, chiffre: "85 %", titre: "s'engagent pour être utiles et agir pour les autres",
+    texte: "Et 62 % citent « être efficace et utile » parmi leurs principales satisfactions.", source: "rs" },
+];
+const ENGAGER_CHIFFRES = [
+  { chiffre: "30 000", texte: "bénévoles occasionnels aux Restos du Cœur en France : participer une fois, ça compte", source: "restos" },
+  { chiffre: "131 006", texte: "personnes inscrites à l'aide alimentaire des Restos dans les Hauts-de-France", source: "restos" },
+  { chiffre: "861", texte: "personnes accompagnées par les Petits Frères des Pauvres dans la région", source: "pfp" },
+];
+const lienSource = (cle) => `<a class="engager-source" href="${SOURCES[cle].lien}" target="_blank" rel="noopener noreferrer">Source : ${echapper(SOURCES[cle].nom)}</a>`;
+
+function afficherEngager() {
+  $("#vue-engager").innerHTML = `
+    <header class="vue-entete engager-entete">
+      <p class="surtitre">Pourquoi s'engager</p>
+      <h1>Une fois ou chaque semaine, ça change tout.</h1>
+      <p class="sous-titre">Ce que disent les chiffres des associations caritatives de la région.</p>
+    </header>
+    <div class="damier">${ENGAGER.map((b, i) => {
+      const photo = `<figure class="damier-photo">
+          <img src="${b.photo.src}" alt="${echapper(b.photo.legende)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('sans-photo'); this.remove()" />
+          <figcaption>${echapper(b.photo.legende)} · Photo : ${echapper(b.photo.credit)}</figcaption>
+        </figure>`;
+      const texte = `<div class="damier-texte damier-${i % 2 ? "jaune" : "beurre"}">
+          <strong class="damier-chiffre">${b.chiffre}</strong>
+          <h2>${b.titre}</h2>
+          <p>${b.texte}</p>
+          ${lienSource(b.source)}
+        </div>`;
+      return `<div class="damier-ligne${i % 2 ? " inverse" : ""}">${photo}${texte}</div>`;
+    }).join("")}</div>
+    <div class="grands-chiffres">${ENGAGER_CHIFFRES.map((c) => `
+      <div class="grand-chiffre"><strong>${c.chiffre}</strong><p>${c.texte}</p>${lienSource(c.source)}</div>`).join("")}
+    </div>
+    <div class="engager-action"><a href="#vue-calendrier" class="bouton bouton-principal" data-aller="calendrier">Trouver un événement solidaire</a></div>`;
 }
 
 // En chiffres : blocs de hauteurs différentes
