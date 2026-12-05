@@ -338,6 +338,7 @@ function ouvrirSite() {
   afficherProfil();
   afficherPied();
   window.scrollTo({ top: 0 });
+  if (!MOINS_ANIMATIONS) requestAnimationFrame(parallaxe);
   icones();
 }
 
@@ -638,10 +639,114 @@ function photoVitrine(sauf = []) {
   return evenementsVisibles().find(ok) || EVENEMENTS.filter((e) => e.date >= aujourdhuiISO()).find(ok);
 }
 
+/* =========================================================
+   ANIMATIONS (inspirées des modèles Wix) :
+   apparition au défilement, compteurs, parallaxe des photos, diaporama de l'accueil.
+   Désactivées si l'appareil demande moins d'animations.
+   ========================================================= */
+const MOINS_ANIMATIONS = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+let diapoActive = 0;
+setInterval(() => {
+  const d = document.querySelectorAll("#haut .heros-diapo");
+  if (d.length < 2 || MOINS_ANIMATIONS || document.hidden) return;
+  diapoActive = (diapoActive + 1) % d.length;
+  d.forEach((x, i) => x.classList.toggle("actif", i === diapoActive));
+}, 5000);
+
+// Quel effet pour quels éléments (fondu + zoom, glissement, rideau, montée, volets)
+const ANIMATIONS = [
+  [".heros-texte, .heros-bouton, .heros-photo", "zoom"],
+  [".vue-entete", "glisse"],
+  [".damier-photo, .damier-texte, .une-photo", "rideau"],
+  [".grand-chiffre, .chiffre, .une-carte, .jour, .carte-cadre, #organisateur-contenu > *, #profil-contenu > *, .pied-bloc, .engager-action", "monte"],
+  [".pied-photo", "volets"],
+];
+const dejaVus = new Set(); // pour ne pas rejouer l'animation quand une section est redessinée
+const cleAnim = (el) => {
+  const parent = el.closest("[id]");
+  return `${parent?.id}|${el.className}|${[...el.parentNode.children].indexOf(el)}`;
+};
+const observateurAnim = !MOINS_ANIMATIONS && "IntersectionObserver" in window && new IntersectionObserver((entrees) => {
+  entrees.forEach((en) => {
+    if (!en.isIntersecting) return;
+    observateurAnim.unobserve(en.target);
+    en.target.classList.add("vu");
+    dejaVus.add(en.target.dataset.cle);
+    en.target.querySelectorAll(".damier-chiffre, .grand-chiffre strong, .chiffre strong").forEach(compter);
+    if (en.target.matches(".chiffre")) compter(en.target.querySelector("strong"));
+  });
+}, { rootMargin: "0px 0px -12% 0px" });
+
+function marquerAnimations() {
+  if (!observateurAnim) return;
+  ANIMATIONS.forEach(([selecteur, effet]) => {
+    document.querySelectorAll(`#app ${selecteur.split(", ").join(", #app ")}`).forEach((el) => {
+      if (el.dataset.anim) return;
+      el.dataset.anim = effet;
+      el.dataset.cle = cleAnim(el);
+      if (dejaVus.has(el.dataset.cle)) { el.classList.add("vu", "sans-transition"); return; }
+      // léger décalage entre éléments voisins (effet « en cascade »)
+      const rang = [...el.parentNode.children].filter((x) => x.matches(selecteur)).indexOf(el);
+      el.style.setProperty("--delai", `${Math.min(rang, 4) * 120}ms`);
+      observateurAnim.observe(el);
+    });
+  });
+}
+// Marque automatiquement les éléments ajoutés à chaque fois qu'une section est redessinée
+let marquagePrevu = false;
+new MutationObserver(() => {
+  if (marquagePrevu) return;
+  marquagePrevu = true;
+  setTimeout(() => { marquagePrevu = false; marquerAnimations(); }, 0);
+}).observe($("#app"), { childList: true, subtree: true });
+
+// Compteur qui monte de 0 jusqu'au chiffre affiché (garde les espaces et le « % »)
+function compter(el) {
+  if (!el || el.dataset.compte) return;
+  el.dataset.compte = "1";
+  const texte = el.textContent.trim();
+  const cible = Number(texte.replace(/[^\d]/g, ""));
+  if (!cible) return;
+  const suffixe = texte.includes("%") ? " %" : "";
+  const debut = performance.now();
+  const duree = 1600;
+  const etape = (t) => {
+    const p = Math.min((t - debut) / duree, 1);
+    const v = Math.round(cible * (1 - Math.pow(1 - p, 3)));
+    el.textContent = v.toLocaleString("fr-FR").replace(/ /g, " ") + suffixe;
+    if (p < 1) requestAnimationFrame(etape);
+    else el.textContent = texte;
+  };
+  requestAnimationFrame(etape);
+}
+
+// Parallaxe : les photos glissent un peu moins vite que la page
+let parallaxePrevue = false;
+function parallaxe() {
+  parallaxePrevue = false;
+  const h = window.innerHeight;
+  document.querySelectorAll("#app .damier-photo img, #app .une-photo:not(.est-logo) img, #app .pied-photo img").forEach((img) => {
+    const r = img.parentNode.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > h) return;
+    const p = (r.top + r.height / 2 - h / 2) / h; // -1 (en haut) à 1 (en bas)
+    img.style.transform = `translateY(${(p * -36).toFixed(1)}px) scale(1.14)`;
+  });
+}
+if (!MOINS_ANIMATIONS) {
+  window.addEventListener("scroll", () => { if (!parallaxePrevue) { parallaxePrevue = true; requestAnimationFrame(parallaxe); } }, { passive: true });
+  window.addEventListener("resize", parallaxe);
+}
+
 // Accueil : gros titre sur bloc jaune, bouton marron, grande photo avec pastille
 function afficherHeros() {
   const n = evenementsVisibles().length;
-  const v = photoVitrine([evenementsVisibles()[0]?.id]);
+  // Diaporama : jusqu'à 4 photos d'événements à venir (hors logos), qui défilent en fondu
+  const diapos = [];
+  for (let i = 0; i < 4; i++) {
+    const p = photoVitrine([evenementsVisibles()[0]?.id, ...diapos.map((d) => d.id)]);
+    if (!p) break;
+    diapos.push(p);
+  }
   $("#haut").innerHTML = `
     <div class="heros heros-site">
       <div class="heros-texte">
@@ -651,9 +756,11 @@ function afficherHeros() {
       </div>
       <a href="#vue-calendrier" class="heros-bouton" data-aller="calendrier">Voir les événements</a>
       <figure class="heros-photo">
-        ${v ? `<img src="${echapper(v.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}
+        ${diapos.map((v, i) => `<div class="heros-diapo${i === diapoActive % diapos.length ? " actif" : ""}">
+          <img src="${echapper(v.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />
+          <button type="button" class="heros-credit" data-ouvrir="${v.id}">${echapper(v.titre)} · Image : ${echapper(v.credit || "")}</button>
+        </div>`).join("")}
         <figcaption class="heros-pastille"><strong>${n} événement${n > 1 ? "s" : ""}</strong><span>à venir pour vous</span></figcaption>
-        ${v ? `<button type="button" class="heros-credit" data-ouvrir="${v.id}">${echapper(v.titre)} · Image : ${echapper(v.credit || "")}</button>` : ""}
       </figure>
     </div>`;
 }

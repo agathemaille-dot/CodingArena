@@ -663,3 +663,42 @@ html { scroll-behavior: smooth; }
 .grand-chiffre strong { font-family: var(--titres); font-weight: 800; font-size: clamp(2.8rem, 6vw, 4.2rem); line-height: 1; letter-spacing: -0.045em; color: var(--accent); }
 .grand-chiffre p { margin: 0; max-width: 30ch; color: var(--texte-doux); }
 .engager-action { display: flex; justify-content: center; margin-top: 20px; }
+
+/* =========================================================
+   ANIMATIONS (même rythme que les modèles Wix : 1,2 s, courbe douce)
+   Les éléments sont marqués par app.js (data-anim) puis « vu » quand ils arrivent à l'écran.
+   ========================================================= */
+:root { --wix: cubic-bezier(0.645, 0.045, 0.355, 1); }
+#app [data-anim] {
+  transition: opacity 1.2s var(--wix), transform 1.2s var(--wix), clip-path 1.2s var(--wix);
+  transition-delay: var(--delai, 0ms);
+}
+#app [data-anim].sans-transition { transition: none; }
+[data-anim="zoom"]:not(.vu) { opacity: 0; transform: scale(.92); }
+[data-anim="glisse"]:not(.vu) { opacity: 0; transform: translateY(48px); }
+[data-anim="monte"]:not(.vu) { opacity: 0; transform: translateY(80px); }
+[data-anim="rideau"]:not(.vu) { clip-path: inset(0 0 100% 0); }
+[data-anim="rideau"].vu { clip-path: inset(0 0 0 0); }
+[data-anim="volets"]:not(.vu) { clip-path: inset(0 50% 0 50% round 30px); }
+[data-anim="volets"].vu { clip-path: inset(0 0 0 0 round 30px); }
+[data-anim].vu { opacity: 1; transform: none; }
+
+/* Photos en parallaxe : légèrement agrandies pour ne jamais laisser de bord vide */
+.damier-photo img, .une-photo img, .pied-photo img { transform: scale(1.14); will-change: transform; }
+.une-photo.est-logo img { transform: none; }
+
+/* Diaporama de l'accueil : fondu enchaîné avec léger zoom */
+.heros-diapo { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s var(--wix); }
+.heros-diapo.actif { opacity: 1; }
+.heros-diapo img { transform: scale(1.08); transition: transform 6s linear; }
+.heros-diapo.actif img { transform: scale(1); }
+.heros-pastille { z-index: 2; }
+
+/* Survols : boutons et cartes qui se soulèvent un peu */
+.bouton, .heros-bouton, .entete-bouton, .pied-bouton { transition: transform .3s ease-out, background .2s, opacity .2s; }
+.bouton:hover:not(:disabled), .heros-bouton:hover, .entete-bouton:hover, .pied-bouton:hover { transform: translateY(-2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-anim] { opacity: 1 !important; transform: none !important; clip-path: none !important; }
+  .damier-photo img, .une-photo img, .pied-photo img, .heros-diapo img { transform: none !important; }
+}
