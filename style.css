@@ -704,7 +704,7 @@ html { scroll-behavior: smooth; }
 }
 
 /* En chiffres : fond beige, barres en paliers qui se lèvent depuis le bas */
-#vue-chiffres { background: #f3e6cf; }
+#vue-chiffres { background: var(--panneau, #fffaf2); }
 #vue-chiffres .chiffre-latte { background: #e2cba9; }
 #vue-chiffres .chiffre-beurre { background: var(--beurre); }
 .chiffres { align-items: end; }
@@ -717,7 +717,7 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { [data-anim="barre"] > * { opacity: 1 !important; transform: none !important; } }
 
 /* Tous les grands panneaux en beige (plus de fond blanc) */
-:root { --panneau: #f3e6cf; }
+:root { --panneau: #fffaf2; } /* beige très pâle : contraste avec le fond et les blocs colorés */
 #vue-engager, #vue-calendrier, #vue-carte, #vue-chiffres, #vue-profil { background: var(--panneau); }
 .jours { background: var(--panneau); }
 @media (min-width: 900px) { .jours { background: var(--fond); } }
