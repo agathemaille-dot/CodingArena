@@ -346,6 +346,7 @@ function allerA(page) {
     a.classList.toggle("actif", actif);
     if (actif) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
+  afficherPied();
   window.scrollTo({ top: 0, behavior: "instant" });
   // La carte doit recalculer sa taille quand elle redevient visible
   if (page === "carte" && carte) setTimeout(() => carte.invalidateSize(), 50);
@@ -738,7 +739,13 @@ const PHOTOS = {
   repas: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/09/distribution-de-repas-chauds-ad76-copyright-nicolas-tanne-dsc02491-1-scaled-1.jpg", legende: "Bénévoles d'une distribution de repas chauds des Restos du Cœur", credit: "Restos du Cœur / Nicolas Tanne", cadre: "50% 42%" },
   lidl: { src: "https://www.restosducoeur.org/wp-content/uploads/2026/02/collecte-nationale-2024-lidl-reuilly-diderotcollecte-nationale-2024-lidl-reuilly-diderotimg_8782.jpg", legende: "Collecte nationale des Restos du Cœur", credit: "Restos du Cœur", cadre: "55% 35%" },
   sourires: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/04/engagements-bv-1500.jpg", legende: "Bénévole et personne accompagnée, Petits Frères des Pauvres", credit: "Petits Frères des Pauvres", cadre: "50% 30%" },
+  bal: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2026/09/CM_13092026-CMFR3728_HD.jpg", legende: "Bal populaire des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres / Cyril Marcilhacy", cadre: "50% 25%" },
+  promenade: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2026/09/CM_15072026-CMFR7836_HD.jpg", legende: "Promenade avec un bénévole des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres / Cyril Marcilhacy", cadre: "50% 45%" },
+  sortie: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2026/08/journee-evasion-chantilly.jpg", legende: "Journée évasion à Chantilly, Petits Frères des Pauvres", credit: "Petits Frères des Pauvres", cadre: "50% 62%" },
+  petanque: { src: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2026/10/BDH_29092026_380_L1066314-e1792570395441.jpg", legende: "Tournoi de pétanque des Petits Frères des Pauvres", credit: "Petits Frères des Pauvres", cadre: "50% 55%" },
 };
+// Photo du pied de page : une différente sur chaque page (jamais déjà utilisée ailleurs)
+const PIED_PHOTOS = { accueil: "maraude", calendrier: "bal", carte: "promenade", profil: "sortie", organisateur: "petanque" };
 // Image cadrée (le cadrage est porté par la balise, la parallaxe ne touche que le déplacement)
 const imgPhoto = (ph, chargement = "lazy") =>
   `<img src="${ph.src}" alt="${echapper(ph.legende)}" loading="${chargement}" referrerpolicy="no-referrer" style="object-position:${ph.cadre}" onerror="this.remove()" />`;
@@ -864,8 +871,9 @@ function afficherUne() {
 
 // Bas de page : grande photo puis pied marron
 function afficherPied() {
+  const ph = PHOTOS[PIED_PHOTOS[pageActive]] || PHOTOS.maraude;
   $("#pied").innerHTML = `
-    <figure class="pied-photo">${imgPhoto(PHOTOS.maraude)}<figcaption>${PHOTOS.maraude.legende} · Photo : ${PHOTOS.maraude.credit}</figcaption></figure>
+    <figure class="pied-photo">${imgPhoto(ph)}<figcaption>${ph.legende} · Photo : ${ph.credit}</figcaption></figure>
     <div class="pied-bloc">
       <div class="pied-haut">
         <span class="pied-logo"><img src="logo.svg" alt="" width="52" height="52" /> ${APP_NAME}</span>
