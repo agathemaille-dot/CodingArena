@@ -672,8 +672,7 @@ function afficherCalendrier() {
   $("#calendrier-liste").innerHTML = !dates.length ? `
     <div class="vide">
       <p>Aucun événement à venir ne correspond à vos filtres. Vous pouvez les modifier dans l'onglet Profil.</p>
-    </div>` : !jourActif ? `
-    <p class="jour-consigne">Touchez un jour en marron pour voir ses événements.</p>` : [jourActif].map((d) => {
+    </div>` : !jourActif ? "" : [jourActif].map((d) => {
     const evs = parDate[d];
     const deplie = joursDeplies.has(d);
     const montres = deplie ? evs : evs.slice(0, PAR_JOUR);
