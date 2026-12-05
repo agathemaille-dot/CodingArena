@@ -15,9 +15,9 @@ ceux qui veulent aider ou consommer local ne les trouvent pas.
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | La page (barre de recherche, filtres, liste, carte, formulaire d'ajout) |
-| `style.css` | Le design |
-| `app.js` | La logique : carte Leaflet, filtres, fiches, ajout d'un lieu |
+| `index.html` | Les 4 onglets : Accueil (fil), Carte, Publier, Chat |
+| `style.css` | Le design (sobre façon Apple, palette de GestionFrigo) |
+| `app.js` | La logique : fil de posts, carte Leaflet, publication avec photo, chat et assistant |
 | `data.js` | Les vrais événements solidaires et marchés de Lille (sources : lille.fr, Oazis) |
 
 Aucune installation : pas de Node.js, pas de build. La carte vient d'OpenStreetMap (gratuit, sans clé).

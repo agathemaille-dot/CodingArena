@@ -1,18 +1,14 @@
 // ============================================================
-//  Près d'ici — carte des événements solidaires et producteurs
+//  Près d'ici — fil, carte, publication et chat
 // ============================================================
 
 const LILLE = [50.6292, 3.0573];
-const STOCKAGE = "pres-d-ici-lieux-ajoutes";
+const CLES = {
+  lieux: "pres-d-ici-lieux-ajoutes",
+  likes: "pres-d-ici-likes",
+  messages: "pres-d-ici-messages",
+};
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-
-// Lieux de démo + lieux ajoutés par l'utilisateur (gardés dans le navigateur)
-let lieux = [...LIEUX_DEMO, ...chargerLieuxAjoutes()];
-
-const filtres = { type: "tous", quand: "tout", frequence: "tout", categorie: "tout" };
-let selection = null;
-let positionAjout = null;
-let marqueurAjout = null;
 
 // ---------- Icônes (SVG, style sobre) ----------
 const ICONES = {
@@ -22,41 +18,33 @@ const ICONES = {
   horloge: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm1 3v4.6l3.2 3.2-1.4 1.4L11 12.4V7h2Z"/></svg>',
   lieu: '<svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>',
   groupe: '<svg viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8Zm0-2a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm8 2a3 3 0 1 1 0-6 3 3 0 0 1 0 6ZM1 20c0-3.9 3.6-6 8-6s8 2.1 8 6h-2c0-2.4-2.5-4-6-4s-6 1.6-6 4H1Zm16.5-5.9c3 .4 5.5 2.1 5.5 5.9h-2c0-2.3-1.3-3.5-3.5-3.9v-2Z"/></svg>',
-  mail: '<svg viewBox="0 0 24 24"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm17 3.2-8 5.3-8-5.3V17h16V8.2ZM4.4 7 12 11.9 19.6 7H4.4Z"/></svg>',
   itineraire: '<svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.2 2.3L12.5 20 21 3Z"/></svg>',
   externe: '<svg viewBox="0 0 24 24"><path d="M14 3h7v7h-2V6.4l-8.3 8.3-1.4-1.4L17.6 5H14V3ZM5 5h6v2H6v11h11v-5h2v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/></svg>',
   fermer: '<svg viewBox="0 0 24 24"><path d="m12 10.6 5.6-5.6 1.4 1.4-5.6 5.6 5.6 5.6-1.4 1.4-5.6-5.6-5.6 5.6L5 17.6l5.6-5.6L5 6.4 6.4 5l5.6 5.6Z"/></svg>',
   chevron: '<svg class="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7-1.4-1.4 5.6-5.6-5.6-5.6L9 5Z"/></svg>',
+  coeur: '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.4h2c.7-1.2 2.2-2.4 4.3-2.4 3.7 0 5.8 3.8 4.3 7.2C19.5 16.4 12 21 12 21Zm0-2.4c2.3-1.6 5.9-4.4 7.3-7.7.9-2-.3-4.4-2.3-4.4-1.5 0-2.4 1-2.9 2l-.3.5H10.2l-.3-.5c-.5-1-1.4-2-2.9-2-2 0-3.2 2.4-2.3 4.4 1.4 3.3 5 6.1 7.3 7.7Z"/></svg>',
+  bulle: '<svg viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H8l-5 4V5a1 1 0 0 1 1-1Zm1 2v10.9L7.3 15H19V6H5Z"/></svg>',
+  carte: '<svg viewBox="0 0 24 24"><path d="m15 4-6-2-6 2v18l6-2 6 2 6-2V2l-6 2Zm-5 .3 4 1.4v13.9l-4-1.4V4.3ZM5 5.4l3-1v13.9l-3 1V5.4Zm14 13.2-3 1V5.7l3-1v13.9Z"/></svg>',
+  partager: '<svg viewBox="0 0 24 24"><path d="M12 2 7 7l1.4 1.4L11 5.8V15h2V5.8l2.6 2.6L17 7l-5-5ZM5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8h-2v7H7v-7H5Z"/></svg>',
+  etoile: '<svg viewBox="0 0 24 24"><path d="m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6L12 2Z"/></svg>',
+  soleil: '<svg viewBox="0 0 24 24"><path d="M11 1h2v3h-2V1Zm0 19h2v3h-2v-3ZM1 11h3v2H1v-2Zm19 0h3v2h-3v-2ZM4.2 2.8l2.1 2.1-1.4 1.4-2.1-2.1 1.4-1.4Zm13.5 13.5 2.1 2.1-1.4 1.4-2.1-2.1 1.4-1.4ZM2.8 19.8l2.1-2.1 1.4 1.4-2.1 2.1-1.4-1.4ZM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1-1.4-1.4ZM12 6a6 6 0 1 1 0 12 6 6 0 0 1 0-12Z"/></svg>',
+  mains: '<svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6Zm-7 9h4l3 3 3-3h4a2 2 0 0 1 2 2v1l-7 6H10l-7-6v-1a2 2 0 0 1 2-2Z"/></svg>',
+  assistant: '<svg viewBox="0 0 24 24"><path d="M12 2 13.8 8.2 20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2Zm7 12 .9 3.1L23 18l-3.1.9L19 22l-.9-3.1L15 18l3.1-.9L19 14Z"/></svg>',
 };
 
-// ---------- Carte (fond gris sobre) ----------
-const carte = L.map("map", { zoomControl: false }).setView(LILLE, 13);
-L.control.zoom({ position: "bottomright" }).addTo(carte);
-// Tuiles OpenStreetMap (gratuites, sans clé), adoucies en gris par le CSS
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-}).addTo(carte);
-
-const calque = L.layerGroup().addTo(carte);
-
-function icone(type, selectionne = false) {
-  return L.divIcon({
-    className: "",
-    html: `<div class="pin ${type} ${selectionne ? "selectionne" : ""}">${ICONES[type]}</div>`,
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
-  });
+// ---------- Stockage local ----------
+function lire(cle, defaut) {
+  try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; }
+  catch { return defaut; }
+}
+function ecrire(cle, valeur) {
+  try { localStorage.setItem(cle, JSON.stringify(valeur)); return true; }
+  catch { toast("Mémoire du navigateur pleine : essayez une photo plus légère."); return false; }
 }
 
-// Décale le centrage pour que le point ne soit pas caché par les panneaux
-function centrerSur(lat, lng) {
-  const mobile = window.innerWidth <= 760;
-  const zoom = Math.max(carte.getZoom(), 15);
-  const point = carte.project([lat, lng], zoom);
-  const decalage = mobile ? L.point(0, window.innerHeight * 0.22) : L.point(-10, 0);
-  carte.flyTo(carte.unproject(point.add(decalage), zoom), zoom, { duration: 0.6 });
-}
+let lieux = [...LIEUX_DEMO, ...lire(CLES.lieux, [])];
+let likes = lire(CLES.likes, {});
+let messages = lire(CLES.messages, {});
 
 // ---------- Utilitaires ----------
 function echapper(texte) {
@@ -64,12 +52,9 @@ function echapper(texte) {
   div.textContent = texte ?? "";
   return div.innerHTML;
 }
-
 function dateISO(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
-
-// Jours du prochain week-end (ou du week-end en cours)
 function joursDuWeekend() {
   const auj = new Date();
   const j = auj.getDay();
@@ -80,46 +65,235 @@ function joursDuWeekend() {
   dimanche.setDate(samedi.getDate() + 1);
   return [samedi, dimanche];
 }
-
-function alieuLe(lieu, jour) {
+function aLieuLe(lieu, jour) {
   if (lieu.frequence === "ponctuel") {
     const j = dateISO(jour);
     return j >= lieu.date && j <= (lieu.dateFin || lieu.date);
   }
   return (lieu.jours || []).includes(jour.getDay());
 }
-
-function correspondQuand(lieu) {
-  if (filtres.quand === "tout") return true;
-  if (filtres.quand === "aujourdhui") return alieuLe(lieu, new Date());
-  return joursDuWeekend().some((jour) => alieuLe(lieu, jour));
-}
-
-function lieuxFiltres() {
-  return lieux.filter(
-    (l) =>
-      (filtres.type === "tous" || l.type === filtres.type) &&
-      (filtres.frequence === "tout" || l.frequence === filtres.frequence) &&
-      (filtres.categorie === "tout" || l.categorie === filtres.categorie) &&
-      correspondQuand(l)
-  );
-}
+const estAujourdhui = (lieu) => aLieuLe(lieu, new Date());
+const estCeWeekend = (lieu) => joursDuWeekend().some((j) => aLieuLe(lieu, j));
+const estPasse = (lieu) => lieu.frequence === "ponctuel" && (lieu.dateFin || lieu.date) < dateISO(new Date());
 
 function texteQuand(lieu) {
   if (lieu.frequence === "ponctuel" && lieu.date) {
-    const format = (iso, options) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", options);
+    const format = (iso, o) => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", o);
     if (lieu.dateFin && lieu.dateFin !== lieu.date) {
-      return `du ${format(lieu.date, { day: "numeric", month: "long" })} au ${format(lieu.dateFin, { day: "numeric", month: "long" })}`;
+      return `Du ${format(lieu.date, { day: "numeric", month: "long" })} au ${format(lieu.dateFin, { day: "numeric", month: "long" })}`;
     }
-    return format(lieu.date, { weekday: "long", day: "numeric", month: "long" });
+    const t = format(lieu.date, { weekday: "long", day: "numeric", month: "long" });
+    return t.charAt(0).toUpperCase() + t.slice(1);
   }
   if (lieu.jours?.length === 7) return "Tous les jours";
   const jours = [...(lieu.jours || [])].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((j) => JOURS[j]);
   const texte = jours.length > 1 ? `${jours.slice(0, -1).join(", ")} et ${jours.at(-1)}` : (jours[0] || "");
   return texte.charAt(0).toUpperCase() + texte.slice(1);
 }
+function initiales(texte) {
+  const mots = (texte || "?").replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean);
+  return ((mots[0]?.[0] || "?") + (mots[1]?.[0] || "")).toUpperCase();
+}
+function photoValide(p) { return typeof p === "string" && p.startsWith("data:image/"); }
+function trouverLieu(id) { return lieux.find((l) => String(l.id) === String(id)); }
 
-// ---------- Affichage ----------
+let minuteurToast;
+function toast(texte) {
+  const t = document.getElementById("toast");
+  t.textContent = texte;
+  t.classList.add("visible");
+  clearTimeout(minuteurToast);
+  minuteurToast = setTimeout(() => t.classList.remove("visible"), 2400);
+}
+
+// ============================================================
+//  Navigation par onglets
+// ============================================================
+function allerA(vue) {
+  document.body.dataset.vue = vue;
+  document.querySelectorAll(".vue").forEach((v) => v.classList.toggle("active", v.id === `vue-${vue}`));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.vue === vue));
+  if (vue === "carte") setTimeout(() => carte.invalidateSize(), 60);
+  if (vue === "publier") setTimeout(() => miniCarte.invalidateSize(), 60);
+}
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => allerA(t.dataset.vue)));
+
+// ============================================================
+//  ACCUEIL : stories + fil de posts
+// ============================================================
+const STORIES = [
+  { id: "tout", label: "Tout", icone: "etoile" },
+  { id: "aujourdhui", label: "Aujourd'hui", icone: "soleil" },
+  { id: "weekend", label: "Week-end", icone: "calendrier" },
+  { id: "caritatif", label: "Solidaire", icone: "caritatif" },
+  { id: "producteur", label: "Marchés", icone: "producteur" },
+  { id: "benevolat", label: "Bénévolat", icone: "mains" },
+];
+let filtreFil = "tout";
+
+function correspondFil(l) {
+  switch (filtreFil) {
+    case "aujourdhui": return estAujourdhui(l);
+    case "weekend": return estCeWeekend(l);
+    case "caritatif": case "producteur": return l.type === filtreFil;
+    case "benevolat": return /b[ée]n[ée]vol/i.test(`${l.categorie} ${l.nom}`);
+    default: return true;
+  }
+}
+
+// Publications récentes d'abord, puis événements à venir par date, puis récurrents
+function trierFil(liste) {
+  const rang = (l) => (l.publie ? 0 : l.frequence === "ponctuel" ? 1 : 2);
+  return [...liste].sort((a, b) =>
+    rang(a) - rang(b) ||
+    (b.publie || 0) - (a.publie || 0) ||
+    (a.date || "").localeCompare(b.date || ""));
+}
+
+function afficherStories() {
+  document.getElementById("stories").innerHTML = STORIES.map((s) => `
+    <button class="story ${filtreFil === s.id ? "active" : ""}" data-story="${s.id}">
+      <span class="story-cercle"><span>${ICONES[s.icone]}</span></span>
+      ${s.label}
+    </button>`).join("");
+}
+
+function visuelPost(l) {
+  if (photoValide(l.photo)) return `<img src="${l.photo}" alt="${echapper(l.nom)}" loading="lazy" />`;
+  return `
+    <div class="couverture ${l.type}">
+      <span class="grande-icone">${ICONES[l.type]}</span>
+      <span class="cat">${echapper(l.categorie)}</span>
+      <h3>${echapper(l.nom)}</h3>
+      <span class="quand">${echapper(texteQuand(l))}</span>
+    </div>`;
+}
+
+function htmlPost(l, i) {
+  const auteur = l.auteur || l.organisateur || l.nom;
+  const aime = !!likes[l.id];
+  const nbMessages = (messages[`lieu-${l.id}`] || []).length;
+  return `
+    <article class="post" data-id="${l.id}" style="animation-delay:${Math.min(i, 6) * 50}ms">
+      <header class="post-entete">
+        <div class="avatar ${l.type}">${echapper(initiales(auteur))}</div>
+        <div class="post-auteur">
+          <strong>${echapper(auteur)}</strong>
+          <span>${echapper(l.adresse || "Lille")}</span>
+        </div>
+        ${estAujourdhui(l) ? '<span class="badge-jour">AUJOURD\'HUI</span>' : ""}
+      </header>
+      <div class="post-visuel" data-action="carte">${visuelPost(l)}</div>
+      <div class="post-actions">
+        <button class="action ${aime ? "aime" : ""}" data-action="like" aria-label="J'aime">${aime ? ICONES.caritatif : ICONES.coeur}</button>
+        <button class="action" data-action="chat" aria-label="Discuter">${ICONES.bulle}${nbMessages ? nbMessages : ""}</button>
+        <button class="action" data-action="partager" aria-label="Partager">${ICONES.partager}</button>
+        <button class="action droite" data-action="carte" aria-label="Voir sur la carte">${ICONES.carte}</button>
+      </div>
+      <div class="post-texte">
+        <span class="titre">${echapper(l.nom)}</span>
+        ${l.description ? ` — ${echapper(l.description)}` : ""}
+        <div class="infos-ligne">
+          <span>${ICONES.calendrier}${echapper(texteQuand(l))}</span>
+          ${l.horaires ? `<span>${ICONES.horloge}${echapper(l.horaires)}</span>` : ""}
+        </div>
+      </div>
+    </article>`;
+}
+
+function afficherFil() {
+  afficherStories();
+  const liste = trierFil(lieux.filter((l) => !estPasse(l) && correspondFil(l)));
+  document.getElementById("feed").innerHTML = liste.length
+    ? liste.map(htmlPost).join("")
+    : '<p class="vide">Rien pour ce filtre pour l\'instant.</p>';
+}
+
+document.getElementById("stories").addEventListener("click", (e) => {
+  const s = e.target.closest("[data-story]");
+  if (!s) return;
+  filtreFil = s.dataset.story;
+  afficherFil();
+});
+
+document.getElementById("feed").addEventListener("click", async (e) => {
+  const bouton = e.target.closest("[data-action]");
+  const post = e.target.closest(".post");
+  if (!bouton || !post) return;
+  const lieu = trouverLieu(post.dataset.id);
+  if (!lieu) return;
+
+  switch (bouton.dataset.action) {
+    case "like":
+      if (likes[lieu.id]) delete likes[lieu.id]; else likes[lieu.id] = true;
+      ecrire(CLES.likes, likes);
+      bouton.classList.toggle("aime", !!likes[lieu.id]);
+      bouton.innerHTML = likes[lieu.id] ? ICONES.caritatif : ICONES.coeur;
+      break;
+    case "chat":
+      allerA("chat");
+      ouvrirConversation(`lieu-${lieu.id}`);
+      break;
+    case "carte":
+      allerA("carte");
+      setTimeout(() => ouvrirFiche(lieu), 120);
+      break;
+    case "partager": {
+      const texte = `${lieu.nom} — ${texteQuand(lieu)}${lieu.adresse ? `, ${lieu.adresse}` : ""}`;
+      try {
+        if (navigator.share) await navigator.share({ title: lieu.nom, text: texte, url: lieu.source || location.href });
+        else { await navigator.clipboard.writeText(`${texte} ${lieu.source || ""}`.trim()); toast("Copié dans le presse-papiers"); }
+      } catch { /* partage annulé */ }
+      break;
+    }
+  }
+});
+
+// ============================================================
+//  CARTE
+// ============================================================
+const carte = L.map("map", { zoomControl: false }).setView(LILLE, 13);
+L.control.zoom({ position: "bottomright" }).addTo(carte);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(carte);
+const calque = L.layerGroup().addTo(carte);
+const marqueurs = new Map();
+const filtres = { type: "tous", quand: "tout", frequence: "tout", categorie: "tout" };
+let selection = null;
+
+function icone(type, selectionne = false) {
+  return L.divIcon({
+    className: "",
+    html: `<div class="pin ${type} ${selectionne ? "selectionne" : ""}">${ICONES[type]}</div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+  });
+}
+
+function centrerSur(lat, lng) {
+  const mobile = window.innerWidth <= 760;
+  const zoom = Math.max(carte.getZoom(), 15);
+  const point = carte.project([lat, lng], zoom);
+  const decalage = mobile ? L.point(0, window.innerHeight * 0.22) : L.point(-10, 0);
+  carte.flyTo(carte.unproject(point.add(decalage), zoom), zoom, { duration: 0.6 });
+}
+
+function correspondQuand(l) {
+  if (filtres.quand === "aujourdhui") return estAujourdhui(l);
+  if (filtres.quand === "weekend") return estCeWeekend(l);
+  return true;
+}
+function lieuxFiltres() {
+  return lieux.filter((l) =>
+    !estPasse(l) &&
+    (filtres.type === "tous" || l.type === filtres.type) &&
+    (filtres.frequence === "tout" || l.frequence === filtres.frequence) &&
+    (filtres.categorie === "tout" || l.categorie === filtres.categorie) &&
+    correspondQuand(l));
+}
+
 function remplirCategories() {
   const select = document.getElementById("filter-categorie");
   const actuelle = select.value;
@@ -132,12 +306,8 @@ function remplirCategories() {
   filtres.categorie = select.value;
 }
 
-const marqueurs = new Map();
-
-function afficher() {
+function afficherCarte() {
   const resultats = lieuxFiltres();
-
-  // Marqueurs
   calque.clearLayers();
   marqueurs.clear();
   resultats.forEach((lieu) => {
@@ -148,31 +318,23 @@ function afficher() {
     marqueurs.set(lieu.id, m);
   });
 
-  // Liste
-  document.getElementById("count").textContent =
-    `${resultats.length} lieu${resultats.length > 1 ? "x" : ""}`;
-  const liste = document.getElementById("list");
-  if (resultats.length === 0) {
-    liste.innerHTML = '<li class="empty">Rien ne correspond à ces filtres.</li>';
-    return;
-  }
-  liste.innerHTML = resultats.map((l, i) => `
-    <li class="${l.type} ${selection?.id === l.id ? "selected" : ""}" data-id="${l.id}" style="animation-delay:${Math.min(i, 10) * 25}ms">
-      <span class="pastille-type">${ICONES[l.type]}</span>
-      <div class="li-texte">
-        <h3>${echapper(l.nom)}</h3>
-        <div class="meta">${echapper(l.categorie)} · ${echapper(texteQuand(l))}</div>
-      </div>
-      ${ICONES.chevron}
-    </li>`).join("");
+  document.getElementById("count").textContent = `${resultats.length} lieu${resultats.length > 1 ? "x" : ""}`;
+  document.getElementById("list").innerHTML = resultats.length
+    ? resultats.map((l) => `
+      <li class="${l.type} ${selection?.id === l.id ? "selected" : ""}" data-id="${l.id}">
+        <span class="pastille-type">${ICONES[l.type]}</span>
+        <div class="li-texte">
+          <h3>${echapper(l.nom)}</h3>
+          <div class="meta">${echapper(l.categorie)} · ${echapper(texteQuand(l))}</div>
+        </div>
+        ${ICONES.chevron}
+      </li>`).join("")
+    : '<li class="vide">Rien ne correspond à ces filtres.</li>';
 }
 
-// Met à jour la sélection sans tout redessiner (plus fluide)
 function majSelection(ancien) {
   [ancien, selection].forEach((lieu) => {
-    if (lieu && marqueurs.has(lieu.id)) {
-      marqueurs.get(lieu.id).setIcon(icone(lieu.type, selection?.id === lieu.id));
-    }
+    if (lieu && marqueurs.has(lieu.id)) marqueurs.get(lieu.id).setIcon(icone(lieu.type, selection?.id === lieu.id));
   });
   document.querySelectorAll("#list li[data-id]").forEach((li) => {
     li.classList.toggle("selected", li.dataset.id === String(selection?.id));
@@ -188,6 +350,7 @@ function ouvrirFiche(lieu) {
   fiche.className = `detail ${lieu.type}`;
   fiche.innerHTML = `
     <button class="close" aria-label="Fermer">${ICONES.fermer}</button>
+    ${photoValide(lieu.photo) ? `<img class="photo-fiche" src="${lieu.photo}" alt="" />` : ""}
     <span class="etiquette">${ICONES[lieu.type]}${lieu.type === "caritatif" ? "Solidaire" : "Producteur local"}</span>
     <h2>${echapper(lieu.nom)}</h2>
     <p class="categorie">${echapper(lieu.categorie)} · ${lieu.frequence === "recurrent" ? "Récurrent" : "Ponctuel"}</p>
@@ -197,13 +360,14 @@ function ouvrirFiche(lieu) {
       ${lieu.horaires ? ligne("horloge", echapper(lieu.horaires)) : ""}
       ${lieu.adresse ? ligne("lieu", echapper(lieu.adresse)) : ""}
       ${lieu.organisateur ? ligne("groupe", echapper(lieu.organisateur)) : ""}
-      ${lieu.contact ? ligne("mail", echapper(lieu.contact)) : ""}
     </div>
     <div class="actions">
       <a class="primaire" href="${itineraire}" target="_blank" rel="noopener">${ICONES.itineraire}Itinéraire</a>
+      <button class="secondaire" data-discuter="${lieu.id}">${ICONES.bulle}Discuter</button>
       ${/^https:\/\//.test(lieu.source || "") ? `<a class="secondaire" href="${echapper(lieu.source)}" target="_blank" rel="noopener">${ICONES.externe}Source</a>` : ""}
     </div>`;
   fiche.querySelector(".close").onclick = fermerFiche;
+  fiche.querySelector("[data-discuter]").onclick = () => { allerA("chat"); ouvrirConversation(`lieu-${lieu.id}`); };
   fiche.scrollTop = 0;
   centrerSur(lieu.lat, lieu.lng);
   majSelection(ancien);
@@ -215,10 +379,8 @@ function fermerFiche() {
   document.getElementById("detail").className = "detail hidden";
   majSelection(ancien);
 }
-
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && selection) fermerFiche(); });
 
-// ---------- Filtres ----------
 const boutonsType = [...document.querySelectorAll("#filter-type .chip")];
 boutonsType.forEach((bouton, i) => {
   bouton.addEventListener("click", () => {
@@ -227,112 +389,334 @@ boutonsType.forEach((bouton, i) => {
     document.getElementById("filter-type").style.setProperty("--i", i);
     filtres.type = bouton.dataset.type;
     remplirCategories();
-    afficher();
+    afficherCarte();
   });
 });
-
-[["filter-quand", "quand"], ["filter-frequence", "frequence"], ["filter-categorie", "categorie"]]
-  .forEach(([id, cle]) => {
-    document.getElementById(id).addEventListener("change", (e) => {
-      filtres[cle] = e.target.value;
-      afficher();
-    });
-  });
-
+[["filter-quand", "quand"], ["filter-frequence", "frequence"], ["filter-categorie", "categorie"]].forEach(([id, cle]) => {
+  document.getElementById(id).addEventListener("change", (e) => { filtres[cle] = e.target.value; afficherCarte(); });
+});
 document.getElementById("list").addEventListener("click", (e) => {
   const item = e.target.closest("li[data-id]");
-  if (!item) return;
-  const lieu = lieux.find((l) => String(l.id) === item.dataset.id);
+  const lieu = item && trouverLieu(item.dataset.id);
   if (lieu) ouvrirFiche(lieu);
 });
 
-// ---------- Recherche de ville & géolocalisation ----------
+async function geocoder(texte) {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=${encodeURIComponent(texte)}`;
+  const reponse = await fetch(url, { headers: { "Accept-Language": "fr" } });
+  const [r] = await reponse.json();
+  return r ? [+r.lat, +r.lon] : null;
+}
+
 document.getElementById("search-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const ville = document.getElementById("search-input").value.trim();
   if (!ville) return;
   try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=fr&q=${encodeURIComponent(ville)}`;
-    const reponse = await fetch(url, { headers: { "Accept-Language": "fr" } });
-    const [resultat] = await reponse.json();
-    if (resultat) carte.flyTo([+resultat.lat, +resultat.lon], 13, { duration: 0.8 });
-    else alert(`Ville introuvable : ${ville}`);
-  } catch {
-    alert("La recherche de ville est indisponible pour le moment.");
-  }
+    const pos = await geocoder(ville);
+    if (pos) carte.flyTo(pos, 13, { duration: 0.8 });
+    else toast(`Ville introuvable : ${ville}`);
+  } catch { toast("Recherche indisponible pour le moment"); }
 });
 
 document.getElementById("locate-btn").addEventListener("click", () => {
-  if (!navigator.geolocation) return alert("La géolocalisation n'est pas disponible.");
+  if (!navigator.geolocation) return toast("Géolocalisation indisponible");
   navigator.geolocation.getCurrentPosition(
     (pos) => carte.flyTo([pos.coords.latitude, pos.coords.longitude], 14, { duration: 0.8 }),
-    () => alert("Impossible de te localiser (autorisation refusée ?).")
-  );
+    () => toast("Impossible de vous localiser"));
 });
 
-// ---------- Ajout d'un lieu ----------
-const dialogue = document.getElementById("add-dialog");
-const formulaire = document.getElementById("add-form");
+// ============================================================
+//  PUBLIER
+// ============================================================
+const miniCarte = L.map("mini-carte", { zoomControl: false, attributionControl: false }).setView(LILLE, 12);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(miniCarte);
+let positionPub = null;
+let marqueurPub = null;
+let photoPub = null;
 
-document.getElementById("add-btn").addEventListener("click", () => {
-  positionAjout = null;
-  document.getElementById("add-coords").textContent = "touche la carte";
-  formulaire.reset();
-  dialogue.returnValue = "";
-  dialogue.showModal();
+function placerPosition(latlng, centrer = false) {
+  positionPub = latlng;
+  if (marqueurPub) marqueurPub.setLatLng(latlng);
+  else marqueurPub = L.marker(latlng, { icon: icone("caritatif") }).addTo(miniCarte);
+  marqueurPub.setIcon(icone(document.querySelector("#form-publier [name=type]").value));
+  if (centrer) miniCarte.flyTo(latlng, 15, { duration: 0.6 });
+  const aide = document.getElementById("position-aide");
+  aide.textContent = "Position placée ✓";
+  aide.classList.add("ok");
+}
+
+miniCarte.on("click", (e) => placerPosition([e.latlng.lat, e.latlng.lng]));
+document.querySelector("#form-publier [name=type]").addEventListener("change", (e) => {
+  if (marqueurPub) marqueurPub.setIcon(icone(e.target.value));
 });
 
-// Le dialogue se ferme le temps de cliquer sur la carte, puis se rouvre
-document.querySelector("#add-form .hint").addEventListener("click", () => dialogue.close("placer"));
-carte.on("click", (e) => {
-  if (!dialogue.open && dialogue.returnValue !== "placer") return;
-  positionAjout = e.latlng;
-  if (marqueurAjout) marqueurAjout.remove();
-  marqueurAjout = L.marker(e.latlng).addTo(carte);
-  document.getElementById("add-coords").textContent =
-    `${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)}`;
-  if (!dialogue.open) dialogue.showModal();
+document.getElementById("geocoder-btn").addEventListener("click", async () => {
+  const adresse = document.querySelector("#form-publier [name=adresse]").value.trim();
+  if (!adresse) return toast("Saisissez d'abord une adresse");
+  try {
+    const pos = await geocoder(adresse.toLowerCase().includes("lille") ? adresse : `${adresse}, Lille`);
+    if (pos) placerPosition(pos, true);
+    else toast("Adresse introuvable : touchez la carte pour placer le point");
+  } catch { toast("Localisation indisponible pour le moment"); }
 });
 
-dialogue.addEventListener("close", () => {
-  if (dialogue.returnValue !== "ok") {
-    if (dialogue.returnValue === "cancel" && marqueurAjout) marqueurAjout.remove();
-    return;
-  }
-  const d = Object.fromEntries(new FormData(formulaire));
-  const centre = carte.getCenter();
+// Photo : redimensionnée (1080 px max) pour rester légère
+document.getElementById("photo-input").addEventListener("change", (e) => {
+  const fichier = e.target.files?.[0];
+  if (!fichier || !fichier.type.startsWith("image/")) return;
+  const img = new Image();
+  img.onload = () => {
+    const echelle = Math.min(1, 1080 / Math.max(img.width, img.height));
+    const toile = document.createElement("canvas");
+    toile.width = Math.round(img.width * echelle);
+    toile.height = Math.round(img.height * echelle);
+    toile.getContext("2d").drawImage(img, 0, 0, toile.width, toile.height);
+    photoPub = toile.toDataURL("image/jpeg", 0.8);
+    URL.revokeObjectURL(img.src);
+    const apercu = document.getElementById("photo-apercu");
+    apercu.src = photoPub;
+    apercu.hidden = false;
+    document.getElementById("photo-zone").classList.add("avec-photo");
+  };
+  img.src = URL.createObjectURL(fichier);
+});
+
+document.getElementById("form-publier").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target));
+  if (!positionPub) return toast("Placez le point sur la carte (ou « Localiser »)");
+  const maintenant = Date.now();
   const nouveau = {
-    id: Date.now(),
+    id: maintenant,
+    publie: maintenant,
+    auteur: d.organisateur?.trim() || "Vous",
     type: d.type,
-    nom: d.nom,
-    categorie: d.categorie,
+    nom: d.nom.trim(),
+    categorie: d.categorie.trim(),
     frequence: d.frequence,
     date: d.date || dateISO(new Date()),
-    jours: d.frequence === "recurrent" ? [new Date().getDay()] : [],
-    horaires: d.horaires,
-    adresse: d.adresse,
-    description: d.description,
-    contact: "",
-    lat: positionAjout?.lat ?? centre.lat,
-    lng: positionAjout?.lng ?? centre.lng,
+    jours: d.frequence === "recurrent" ? [new Date(d.date || Date.now()).getDay()] : [],
+    horaires: d.horaires.trim(),
+    adresse: d.adresse.trim(),
+    organisateur: d.organisateur.trim(),
+    description: d.description.trim(),
+    photo: photoPub,
+    lat: positionPub[0],
+    lng: positionPub[1],
   };
+  const ajoutes = [...lire(CLES.lieux, []), nouveau];
+  if (!ecrire(CLES.lieux, ajoutes)) return;
   lieux.push(nouveau);
-  sauverLieuxAjoutes();
-  if (marqueurAjout) marqueurAjout.remove();
+
+  // Réinitialisation du formulaire
+  e.target.reset();
+  photoPub = null;
+  positionPub = null;
+  if (marqueurPub) { marqueurPub.remove(); marqueurPub = null; }
+  document.getElementById("photo-apercu").hidden = true;
+  document.getElementById("photo-zone").classList.remove("avec-photo");
+  const aide = document.getElementById("position-aide");
+  aide.textContent = "Touchez la carte ou utilisez « Localiser » pour placer le point.";
+  aide.classList.remove("ok");
+
+  filtreFil = "tout";
   remplirCategories();
-  ouvrirFiche(nouveau);
+  afficherFil();
+  afficherCarte();
+  afficherListeChat();
+  allerA("accueil");
+  document.getElementById("vue-accueil").scrollTo({ top: 0, behavior: "smooth" });
+  toast("Publication ajoutée ✓");
 });
 
-function chargerLieuxAjoutes() {
-  try { return JSON.parse(localStorage.getItem(STOCKAGE)) || []; }
-  catch { return []; }
+// ============================================================
+//  CHAT : discussions par événement + assistant
+// ============================================================
+let convActive = null;
+
+function infosConversation(id) {
+  if (id === "assistant") {
+    return { nom: "Assistant Près d'ici", sous: "Trouve des idées parmi les événements", avatar: ICONES.assistant, classe: "assistant" };
+  }
+  const lieu = trouverLieu(id.replace("lieu-", ""));
+  if (!lieu) return null;
+  return { nom: lieu.nom, sous: texteQuand(lieu), avatar: echapper(initiales(lieu.organisateur || lieu.nom)), classe: lieu.type, lieu };
 }
 
-function sauverLieuxAjoutes() {
-  const ajoutes = lieux.filter((l) => !LIEUX_DEMO.some((d) => d.id === l.id));
-  localStorage.setItem(STOCKAGE, JSON.stringify(ajoutes));
+function apercuDernier(id) {
+  const liste = messages[id] || [];
+  const dernier = liste.at(-1);
+  if (!dernier) return null;
+  return (dernier.moi ? "Vous : " : "") + dernier.texte;
 }
 
-// ---------- Démarrage ----------
+function ligneConversation(id) {
+  const info = infosConversation(id);
+  if (!info) return "";
+  return `
+    <button class="conv-ligne" data-conv="${id}">
+      <div class="avatar ${info.classe}">${info.avatar}</div>
+      <div class="conv-texte">
+        <strong>${echapper(info.nom)}</strong>
+        <span>${echapper(apercuDernier(id) || info.sous)}</span>
+      </div>
+      ${ICONES.chevron}
+    </button>`;
+}
+
+function afficherListeChat() {
+  const avecMessages = Object.keys(messages)
+    .filter((id) => id !== "assistant" && messages[id]?.length && infosConversation(id))
+    .sort((a, b) => (messages[b].at(-1)?.t || 0) - (messages[a].at(-1)?.t || 0));
+  const groupes = trierFil(lieux.filter((l) => !estPasse(l)))
+    .map((l) => `lieu-${l.id}`)
+    .filter((id) => !avecMessages.includes(id));
+
+  document.getElementById("chat-liste").innerHTML = `
+    <h2 class="titre-vue">Messages</h2>
+    ${ligneConversation("assistant")}
+    ${avecMessages.length ? `<p class="chat-section">Vos discussions</p>${avecMessages.map(ligneConversation).join("")}` : ""}
+    <p class="chat-section">Groupes des événements</p>
+    ${groupes.map(ligneConversation).join("")}`;
+}
+
+document.getElementById("chat-liste").addEventListener("click", (e) => {
+  const ligne = e.target.closest("[data-conv]");
+  if (ligne) ouvrirConversation(ligne.dataset.conv);
+});
+
+function heure(t) {
+  return new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function miniCarteLieu(l) {
+  return `
+    <button class="mini-carte-lieu" data-ouvrir="${l.id}">
+      <span class="pastille-type ${l.type}">${ICONES[l.type]}</span>
+      <div><strong>${echapper(l.nom)}</strong><br><span>${echapper(texteQuand(l))}</span></div>
+    </button>`;
+}
+
+function afficherMessages() {
+  const info = infosConversation(convActive);
+  const liste = messages[convActive] || [];
+  let html = convActive === "assistant"
+    ? `<div class="note-systeme">Je cherche parmi les événements et marchés de la carte. Exemples :</div>
+       <div class="suggestions">
+         <button class="suggestion" data-suggestion="Que faire aujourd'hui ?">Que faire aujourd'hui ?</button>
+         <button class="suggestion" data-suggestion="Je veux faire du bénévolat">Faire du bénévolat</button>
+         <button class="suggestion" data-suggestion="Un marché ce week-end ?">Un marché ce week-end ?</button>
+       </div>`
+    : `<div class="note-systeme">Discussion autour de « ${echapper(info.nom)} ». Prototype : les messages restent sur cet appareil.</div>`;
+
+  html += liste.map((m) => `
+    <div class="bulle ${m.moi ? "moi" : "lui"}">${echapper(m.texte)}${
+      m.lieux?.length ? `<div class="mini-cartes">${m.lieux.map(trouverLieu).filter(Boolean).map(miniCarteLieu).join("")}</div>` : ""
+    }<span class="heure">${heure(m.t)}</span></div>`).join("");
+
+  const zone = document.getElementById("messages");
+  zone.innerHTML = html;
+  zone.scrollTop = zone.scrollHeight;
+}
+
+function ouvrirConversation(id) {
+  const info = infosConversation(id);
+  if (!info) return;
+  convActive = id;
+  document.getElementById("conv-nom").textContent = info.nom;
+  document.getElementById("conv-sous").textContent = info.sous;
+  const av = document.getElementById("conv-avatar");
+  av.className = `avatar ${info.classe}`;
+  av.innerHTML = info.avatar;
+  document.getElementById("chat-liste").classList.add("hidden");
+  document.getElementById("conversation").classList.remove("hidden");
+  afficherMessages();
+  setTimeout(() => document.getElementById("composer-input").focus(), 100);
+}
+
+function fermerConversation() {
+  convActive = null;
+  document.getElementById("conversation").classList.add("hidden");
+  document.getElementById("chat-liste").classList.remove("hidden");
+  afficherListeChat();
+}
+document.getElementById("conv-retour").addEventListener("click", fermerConversation);
+
+function envoyer(texte) {
+  texte = texte.trim();
+  if (!texte || !convActive) return;
+  const liste = messages[convActive] || (messages[convActive] = []);
+  liste.push({ moi: true, texte, t: Date.now() });
+  if (convActive === "assistant") liste.push({ moi: false, ...repondreAssistant(texte), t: Date.now() });
+  ecrire(CLES.messages, messages);
+  afficherMessages();
+  afficherFil();
+}
+
+document.getElementById("composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const champ = document.getElementById("composer-input");
+  envoyer(champ.value);
+  champ.value = "";
+});
+
+document.getElementById("messages").addEventListener("click", (e) => {
+  const sugg = e.target.closest("[data-suggestion]");
+  if (sugg) return envoyer(sugg.dataset.suggestion);
+  const carteLieu = e.target.closest("[data-ouvrir]");
+  const lieu = carteLieu && trouverLieu(carteLieu.dataset.ouvrir);
+  if (lieu) { allerA("carte"); setTimeout(() => ouvrirFiche(lieu), 120); }
+});
+
+// Assistant par mots-clés (sans IA pour l'instant), sur les vraies données
+function repondreAssistant(question) {
+  const q = question.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  if (/^(bonjour|salut|hello|coucou)\b/.test(q) && q.length < 20) {
+    return { texte: "Bonjour ! Dites-moi ce que vous cherchez : aider, un marché, aujourd'hui, ce week-end…" };
+  }
+
+  let resultats = lieux.filter((l) => !estPasse(l));
+  const criteres = [];
+
+  if (/aujourd|ce soir|maintenant/.test(q)) { resultats = resultats.filter(estAujourdhui); criteres.push("aujourd'hui"); }
+  else if (/week|samedi|dimanche/.test(q)) { resultats = resultats.filter(estCeWeekend); criteres.push("ce week-end"); }
+  else if (/noel|reveillon/.test(q)) { resultats = resultats.filter((l) => /no[eë]l|r[ée]veillon/i.test(l.nom)); criteres.push("pour Noël"); }
+
+  if (/benevol|aider|donner un coup|participer/.test(q)) {
+    resultats = resultats.filter((l) => l.type === "caritatif");
+    criteres.push("pour aider");
+  } else if (/marche|produ|local|acheter|manger|ferme|legume|fromage/.test(q)) {
+    resultats = resultats.filter((l) => l.type === "producteur");
+    criteres.push("pour acheter local");
+  } else if (/collect|don\b|dons|telethon/.test(q)) {
+    resultats = resultats.filter((l) => /collect|t[ée]l[ée]thon|don/i.test(`${l.categorie} ${l.nom}`));
+    criteres.push("collectes et dons");
+  } else if (/repas|brunch|manger ensemble/.test(q)) {
+    resultats = resultats.filter((l) => /repas/i.test(l.categorie));
+    criteres.push("repas solidaires");
+  } else if (/animal|chat\b|chats/.test(q)) {
+    resultats = resultats.filter((l) => /animaux|chats/i.test(`${l.nom} ${l.description}`));
+    criteres.push("pour les animaux");
+  }
+
+  if (!criteres.length) {
+    return { texte: "Je n'ai pas bien compris. Essayez par exemple : « que faire ce week-end ? », « je veux aider », « un marché aujourd'hui »." };
+  }
+  if (!resultats.length) {
+    return { texte: `Je n'ai rien trouvé ${criteres.join(", ")} pour le moment. Essayez une autre période ?` };
+  }
+  const choix = trierFil(resultats).slice(0, 5);
+  return {
+    texte: `Voici ${choix.length > 1 ? `${choix.length} idées` : "une idée"} ${criteres.join(", ")} :`,
+    lieux: choix.map((l) => l.id),
+  };
+}
+
+// ============================================================
+//  Démarrage
+// ============================================================
 remplirCategories();
-afficher();
+afficherFil();
+afficherCarte();
+afficherListeChat();
