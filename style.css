@@ -68,8 +68,15 @@ button { cursor: pointer; border: 0; background: none; }
 .appbar-marque { display: flex; align-items: center; gap: 10px; }
 .appbar h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
 .appbar-ville {
+  display: flex; align-items: center; gap: 4px;
   font-size: 13px; font-weight: 600; color: var(--primaire);
   background: var(--primaire-clair); padding: 5px 12px; border-radius: 999px;
+  cursor: pointer;
+}
+.appbar-ville svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
+.appbar-ville select {
+  appearance: none; -webkit-appearance: none; border: 0; outline: 0; background: transparent;
+  font: inherit; color: inherit; cursor: pointer; max-width: 150px;
 }
 .logo {
   width: 32px; height: 32px; border-radius: 9px;

@@ -2,8 +2,10 @@
 //  Près d'ici — fil, carte, publication et chat
 // ============================================================
 
-const LILLE = [50.6292, 3.0573];
+const FRANCE = [[-5.2, 41.3], [9.6, 51.2]]; // emprise de la France métropolitaine [lng, lat]
+const RAYON_VILLE_KM = 60;                    // un lieu appartient à la ville la plus proche dans ce rayon
 const CLES = {
+  ville: "pres-d-ici-ville",
   lieux: "pres-d-ici-lieux-ajoutes",
   likes: "pres-d-ici-likes",
   messages: "pres-d-ici-messages",
@@ -45,6 +47,27 @@ function ecrire(cle, valeur) {
 let lieux = [...LIEUX_DEMO, ...lire(CLES.lieux, [])];
 let likes = lire(CLES.likes, {});
 let messages = lire(CLES.messages, {});
+let villeChoisie = lire(CLES.ville, "france");
+if (villeChoisie !== "france" && !VILLES.some((v) => v.nom === villeChoisie)) villeChoisie = "france";
+
+// ---------- Villes ----------
+function distanceKm(lat1, lng1, lat2, lng2) {
+  const rad = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * rad / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin((lng2 - lng1) * rad / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+function villeProche(lat, lng) {
+  let meilleure = null, min = RAYON_VILLE_KM;
+  VILLES.forEach((v) => {
+    const d = distanceKm(lat, lng, v.lat, v.lng);
+    if (d < min) { min = d; meilleure = v; }
+  });
+  return meilleure;
+}
+function villeDe(l) { return l.ville || villeProche(l.lat, l.lng)?.nom || ""; }
+function dansVille(l) { return villeChoisie === "france" || villeDe(l) === villeChoisie; }
+function infoVille(nom) { return VILLES.find((v) => v.nom === nom); }
 
 // ---------- Utilitaires ----------
 function echapper(texte) {
@@ -179,7 +202,7 @@ function htmlPost(l, i) {
         <div class="avatar ${l.type}">${echapper(initiales(auteur))}</div>
         <div class="post-auteur">
           <strong>${echapper(auteur)}</strong>
-          <span>${echapper(l.adresse || "Lille")}</span>
+          <span>${echapper(l.adresse || villeDe(l))}</span>
         </div>
         ${estAujourdhui(l) ? '<span class="badge-jour">AUJOURD\'HUI</span>' : ""}
       </header>
@@ -203,10 +226,10 @@ function htmlPost(l, i) {
 
 function afficherFil() {
   afficherStories();
-  const liste = trierFil(lieux.filter((l) => !estPasse(l) && correspondFil(l)));
+  const liste = trierFil(lieux.filter((l) => !estPasse(l) && dansVille(l) && correspondFil(l)));
   document.getElementById("feed").innerHTML = liste.length
     ? liste.map(htmlPost).join("")
-    : '<p class="vide">Rien pour ce filtre pour l\'instant.</p>';
+    : `<p class="vide">Rien pour ce filtre ${villeChoisie === "france" ? "" : `à ${echapper(villeChoisie)} `}pour l'instant.</p>`;
 }
 
 document.getElementById("stories").addEventListener("click", (e) => {
@@ -254,13 +277,16 @@ document.getElementById("feed").addEventListener("click", async (e) => {
 // ============================================================
 // Carte vectorielle façon Google Maps : MapLibre + style OpenFreeMap (gratuit, sans clé)
 const STYLE_CARTE = "https://tiles.openfreemap.org/styles/liberty";
-const CENTRE = [LILLE[1], LILLE[0]]; // MapLibre attend [longitude, latitude]
+// Vue de départ : la ville choisie, sinon toute la France (MapLibre attend [longitude, latitude])
+function vueVille(nom) {
+  const v = infoVille(nom);
+  return v ? { center: [v.lng, v.lat], zoom: 10 } : { center: [2.4, 46.6], zoom: 5 };
+}
 
 const carte = new maplibregl.Map({
   container: "map",
   style: STYLE_CARTE,
-  center: CENTRE,
-  zoom: 13,
+  ...vueVille(villeChoisie),
   attributionControl: { compact: true },
 });
 carte.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
@@ -324,6 +350,7 @@ function correspondQuand(l) {
 function lieuxFiltres() {
   return lieux.filter((l) =>
     !estPasse(l) &&
+    dansVille(l) &&
     (filtres.type === "tous" || l.type === filtres.type) &&
     (filtres.frequence === "tout" || l.frequence === filtres.frequence) &&
     (filtres.categorie === "tout" || l.categorie === filtres.categorie) &&
@@ -452,7 +479,10 @@ document.getElementById("search-form").addEventListener("submit", async (e) => {
   if (!ville) return;
   try {
     const pos = await geocoder(ville);
-    if (pos) carte.flyTo({ center: [pos[1], pos[0]], zoom: 13, duration: 1200 });
+    if (pos) {
+      choisirVille(villeProche(pos[0], pos[1])?.nom || "france", false);
+      carte.flyTo({ center: [pos[1], pos[0]], zoom: 11, duration: 1200 });
+    }
     else toast(`Ville introuvable : ${ville}`);
   } catch { toast("Recherche indisponible pour le moment"); }
 });
@@ -463,6 +493,10 @@ document.getElementById("locate-btn").addEventListener("click", () => {
   geoloc.trigger();
 });
 geoloc.on("error", () => toast("Impossible de vous localiser"));
+geoloc.on("geolocate", (e) => {
+  const v = villeProche(e.coords.latitude, e.coords.longitude);
+  if (v && v.nom !== villeChoisie) choisirVille(v.nom, false);
+});
 
 // ============================================================
 //  PUBLIER
@@ -470,8 +504,7 @@ geoloc.on("error", () => toast("Impossible de vous localiser"));
 const miniCarte = new maplibregl.Map({
   container: "mini-carte",
   style: STYLE_CARTE,
-  center: CENTRE,
-  zoom: 12,
+  ...vueVille(villeChoisie),
   attributionControl: false,
 });
 miniCarte.addControl(new maplibregl.AttributionControl({ compact: true }));
@@ -511,7 +544,8 @@ document.getElementById("geocoder-btn").addEventListener("click", async () => {
   const adresse = document.querySelector("#form-publier [name=adresse]").value.trim();
   if (!adresse) return toast("Saisissez d'abord une adresse");
   try {
-    const pos = await geocoder(adresse.toLowerCase().includes("lille") ? adresse : `${adresse}, Lille`);
+    const ajout = villeChoisie !== "france" && !adresse.toLowerCase().includes(villeChoisie.toLowerCase()) ? `, ${villeChoisie}` : "";
+    const pos = await geocoder(adresse + ajout);
     if (pos) placerPosition(pos, true);
     else toast("Adresse introuvable : touchez la carte pour placer le point");
   } catch { toast("Localisation indisponible pour le moment"); }
@@ -625,7 +659,7 @@ function afficherListeChat() {
   const avecMessages = Object.keys(messages)
     .filter((id) => id !== "assistant" && messages[id]?.length && infosConversation(id))
     .sort((a, b) => (messages[b].at(-1)?.t || 0) - (messages[a].at(-1)?.t || 0));
-  const groupes = trierFil(lieux.filter((l) => !estPasse(l)))
+  const groupes = trierFil(lieux.filter((l) => !estPasse(l) && dansVille(l)))
     .map((l) => `lieu-${l.id}`)
     .filter((id) => !avecMessages.includes(id));
 
@@ -732,7 +766,11 @@ function repondreAssistant(question) {
     return { texte: "Bonjour ! Dites-moi ce que vous cherchez : aider, une ferme, aujourd'hui, ce week-end…" };
   }
 
-  let resultats = lieux.filter((l) => !estPasse(l));
+  // Une ville citée dans la question (« à Lyon ») prime sur la ville choisie
+  const sansAccent = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const villeCitee = VILLES.find((v) => q.includes(sansAccent(v.nom)));
+  const villeQ = villeCitee ? villeCitee.nom : villeChoisie;
+  let resultats = lieux.filter((l) => !estPasse(l) && (villeQ === "france" || villeDe(l) === villeQ));
   const criteres = [];
 
   if (/aujourd|ce soir|maintenant/.test(q)) { resultats = resultats.filter(estAujourdhui); criteres.push("aujourd'hui"); }
@@ -760,11 +798,11 @@ function repondreAssistant(question) {
     return { texte: "Je n'ai pas bien compris. Essayez par exemple : « que faire ce week-end ? », « je veux aider », « une ferme ouverte aujourd'hui »." };
   }
   if (!resultats.length) {
-    return { texte: `Je n'ai rien trouvé ${criteres.join(", ")} pour le moment. Essayez une autre période ?` };
+    return { texte: `Je n'ai rien trouvé ${criteres.join(", ")}${villeQ === "france" ? "" : ` à ${villeQ}`} pour le moment. Essayez une autre période ou une autre ville ?` };
   }
   const choix = trierFil(resultats).slice(0, 5);
   return {
-    texte: `Voici ${choix.length > 1 ? `${choix.length} idées` : "une idée"} ${criteres.join(", ")} :`,
+    texte: `Voici ${choix.length > 1 ? `${choix.length} idées` : "une idée"} ${criteres.join(", ")}${villeQ === "france" ? "" : ` à ${villeQ}`} :`,
     lieux: choix.map((l) => l.id),
   };
 }
@@ -772,6 +810,33 @@ function repondreAssistant(question) {
 // ============================================================
 //  Démarrage
 // ============================================================
+// ============================================================
+//  VILLE : sélecteur dans la barre du haut
+// ============================================================
+const selectVille = document.getElementById("ville-select");
+selectVille.innerHTML = '<option value="france">Toute la France</option>' +
+  [...VILLES].sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+    .map((v) => `<option value="${echapper(v.nom)}">${echapper(v.nom)}</option>`).join("");
+
+function choisirVille(nom, deplacerCarte = true) {
+  villeChoisie = nom;
+  selectVille.value = nom;
+  ecrire(CLES.ville, nom);
+  if (selection && !dansVille(selection)) fermerFiche();
+  if (deplacerCarte) {
+    const v = infoVille(nom);
+    if (v) carte.flyTo({ center: [v.lng, v.lat], zoom: 10, duration: 1200 });
+    else carte.fitBounds(FRANCE, { padding: 20, duration: 1200 });
+    miniCarte.jumpTo(vueVille(nom));
+  }
+  remplirCategories();
+  afficherFil();
+  afficherCarte();
+  afficherListeChat();
+}
+selectVille.addEventListener("change", (e) => choisirVille(e.target.value));
+selectVille.value = villeChoisie;
+
 remplirCategories();
 afficherFil();
 afficherCarte();

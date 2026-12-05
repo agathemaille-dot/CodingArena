@@ -20,7 +20,10 @@
       </div>
       <h1 id="appbar-titre">Près d'ici</h1>
     </div>
-    <span class="appbar-ville">Lille</span>
+    <label class="appbar-ville" title="Choisir une ville">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7Zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5Z"/></svg>
+      <select id="ville-select" aria-label="Ville"></select>
+    </label>
   </header>
 
   <main>
@@ -29,7 +32,7 @@
       <div class="colonne">
         <div class="stories" id="stories"></div>
         <div id="feed" class="feed"></div>
-        <p class="source-note">Événements réels (lille.fr, Oazis) et fermes en vente directe (Que Choisir, sites des fermes). Vérifiez auprès des organisateurs.</p>
+        <p class="source-note">Événements réels (sites des villes, Oazis, associations) et fermes en vente directe (Que Choisir, sites des fermes). Vérifiez auprès des organisateurs.</p>
       </div>
     </section>
 

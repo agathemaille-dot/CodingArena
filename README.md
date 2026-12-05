@@ -18,7 +18,7 @@ ceux qui veulent aider ou consommer local ne les trouvent pas.
 | `index.html` | Les 4 onglets : Accueil (fil), Carte, Publier, Chat |
 | `style.css` | Le design (sobre façon Apple, palette de GestionFrigo) |
 | `app.js` | La logique : fil de posts, carte MapLibre, publication avec photo, chat et assistant |
-| `data.js` | Les vrais événements solidaires de Lille et fermes en vente directe (lille.fr, Oazis, Que Choisir) |
+| `data.js` | Les vrais vrais événements solidaires et fermes en vente directe : Lille + 16 grandes villes (agendas des villes, Oazis, JeVeuxAider, Que Choisir) |
 
 Aucune installation : pas de Node.js, pas de build. La carte vient d'OpenStreetMap (gratuit, sans clé).
 
