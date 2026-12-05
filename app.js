@@ -614,14 +614,14 @@ const PAR_JOUR = 3;            // au-delà : bouton « Montrer plus »
 const joursDeplies = new Set();
 let jourActif = null;
 let semaineDebut = null;       // lundi (AAAA-MM-JJ) de la semaine affichée dans la barre des jours
-let moisDebut = null;          // 1er du mois (AAAA-MM-01) affiché quand on est dispo seulement le week-end
+let moisDebut = null;          // 1er du mois (AAAA-MM-01) affiché quand on est dispo le week-end
 let joursAvecEvenements = {};  // date -> événements qui correspondent aux filtres
 const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function lundiDe(iso) { const d = dateDe(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDe(d); }
 function decalerJours(iso, n) { const d = dateDe(iso); d.setDate(d.getDate() + n); return isoDe(d); }
 const premierDuMois = (iso) => iso.slice(0, 8) + "01";
 function decalerMois(iso, n) { const d = dateDe(iso); return isoDe(new Date(d.getFullYear(), d.getMonth() + n, 1)); }
-const weekendSeulement = () => etat.filtres.dispos?.length === 1 && etat.filtres.dispos[0] === "weekend";
+const voirMois = () => (etat.filtres.dispos || []).includes("weekend"); // week-end coché (seul ou avec la semaine)
 
 // Image de l'événement (photo publiée par la page source) ou, à défaut, pastille du thème
 function vignette(ev, classe = "vignette") {
@@ -662,7 +662,7 @@ function afficherCalendrier() {
     ? `${liste.length} événement${liste.length > 1 ? "s" : ""} à venir selon vos filtres`
     : "";
 
-  // Barre des jours : une semaine du lundi au dimanche (ou le mois entier si dispo seulement le week-end)
+  // Barre des jours : une semaine du lundi au dimanche (ou le mois entier si le week-end est coché)
   if (!semaineDebut) semaineDebut = lundiDe(jourActif || aujourdhuiISO());
   if (!moisDebut) moisDebut = premierDuMois(jourActif || aujourdhuiISO());
   dessinerBarreJours();
@@ -693,7 +693,7 @@ $("#calendrier-liste").addEventListener("click", (e) => {
   const plus = e.target.closest("[data-jour]");
   if (plus) { const d = plus.dataset.jour; joursDeplies.has(d) ? joursDeplies.delete(d) : joursDeplies.add(d); afficherCalendrier(); }
 });
-const dessinerBarreJours = () => (weekendSeulement() ? dessinerMois() : dessinerSemaine());
+const dessinerBarreJours = () => (voirMois() ? dessinerMois() : dessinerSemaine());
 
 // Case d'un jour : en marron s'il y a un événement pour vous (cliquable), en beige sinon
 function caseJour(d, aujourdhui, avecNom = true) {
@@ -712,7 +712,7 @@ function caseJour(d, aujourdhui, avecNom = true) {
     </button>`;
 }
 
-// Mois entier (dispo seulement le week-end) : grille du lundi au dimanche, flèches pour changer de mois
+// Mois entier (week-end coché) : grille du lundi au dimanche, flèches pour changer de mois
 function dessinerMois() {
   const aujourdhui = aujourdhuiISO();
   const dates = Object.keys(joursAvecEvenements).sort();
@@ -726,6 +726,8 @@ function dessinerMois() {
   const jours = Array.from({ length: nbJours }, (_, i) => decalerJours(moisDebut, i));
   const titre = majuscule(d0.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }));
   $("#jours").classList.add("est-mois");
+  // Dispo seulement le week-end : les jours de semaine sont plus pâles
+  $("#jours").classList.toggle("weekend-seul", !(etat.filtres.dispos || []).includes("semaine"));
   $("#jours").innerHTML = `
     <div class="semaine-entete">
       <button type="button" class="semaine-fleche" data-mois="-1" aria-label="Mois précédent" ${moisDebut <= premier ? "disabled" : ""}><i data-lucide="chevron-left"></i></button>

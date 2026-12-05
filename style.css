@@ -914,7 +914,7 @@ button.heros-pastille:active { transform: scale(.97); }
 .mois-noms .nom-weekend { color: var(--accent); }
 .mois-jours .jour-puce { padding: 8px 0 6px; border-radius: 12px; min-height: 0; }
 .mois-jours .jour-puce strong { font-size: 1.05rem; }
-.mois-jours .jour-puce.jour-vide:not(.jour-weekend) { opacity: .55; }
+.jours.weekend-seul .mois-jours .jour-puce.jour-vide:not(.jour-weekend) { opacity: .55; }
 .mois-jours .jour-puce.jour-passe { opacity: .3; }
 .mois-blanc { display: block; }
 @media (max-width: 420px) {
