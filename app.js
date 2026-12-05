@@ -637,6 +637,7 @@ function etiquettes(ev) {
     ${ev.recurrence ? `<span class="etiquette"><i data-lucide="repeat"></i> ${echapper(ev.recurrence)}</span>` : ev.filtres.type === "regulier" ? `<span class="etiquette">Régulier</span>` : ""}
     ${estAuteur(ev) ? `<span class="etiquette etiquette-ajout">Ajouté par vous</span>` : ""}`;
 }
+// Ligne courte du calendrier : heure + titre en gras ; le détail s'ouvre au clic (fiche)
 function ligneEvenement(ev) {
   return `
     <button type="button" class="evenement" data-ouvrir="${ev.id}">
@@ -644,8 +645,6 @@ function ligneEvenement(ev) {
       <span class="evenement-corps">
         <span class="evenement-heure">${ev.heure ? heureTexte(ev.heure) + (ev.heureFin ? ` – ${heureTexte(ev.heureFin)}` : "") : "Horaire à confirmer"}</span>
         <span class="evenement-titre">${echapper(ev.titre)}</span>
-        <span class="evenement-asso">${echapper(ev.quartier)} · ${echapper(ev.asso)}</span>
-        <span class="evenement-meta">${etiquettes(ev)}</span>
       </span>
       ${etat.favoris.includes(ev.id) ? `<span class="evenement-coeur" aria-label="Favori"><i data-lucide="heart" fill="currentColor"></i></span>` : `<i data-lucide="chevron-right" class="chevron"></i>`}
     </button>`;
