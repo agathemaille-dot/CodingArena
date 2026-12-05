@@ -652,6 +652,8 @@ function ligneEvenement(ev) {
     </button>`;
 }
 
+// Titre de la page (index.html dit « Calendrier » : on le remplace ici pour ne pas toucher au fichier)
+$("#vue-calendrier .vue-entete h1").textContent = "Pour vous";
 function afficherCalendrier() {
   const liste = evenementsVisibles();
   const parDate = {};
@@ -661,7 +663,7 @@ function afficherCalendrier() {
   if (jourActif && !dates.includes(jourActif)) jourActif = null;
   joursAvecEvenements = parDate;
   $("#calendrier-resume").textContent = liste.length
-    ? `${liste.length} événement${liste.length > 1 ? "s" : ""} à venir selon vos filtres`
+    ? `${liste.length} événement${liste.length > 1 ? "s" : ""} choisi${liste.length > 1 ? "s" : ""} selon vos réponses`
     : "";
 
   // Barre des jours : une semaine du lundi au dimanche (ou le mois entier si le week-end est coché)
