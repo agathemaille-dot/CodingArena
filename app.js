@@ -401,6 +401,11 @@ function rafraichirTout() {
 const PAR_JOUR = 3;            // au-delà : bouton « Montrer plus »
 const joursDeplies = new Set();
 let jourActif = null;
+let semaineDebut = null;       // lundi (AAAA-MM-JJ) de la semaine affichée dans la barre des jours
+let joursAvecEvenements = {};  // date -> événements qui correspondent aux filtres
+const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function lundiDe(iso) { const d = dateDe(iso); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDe(d); }
+function decalerJours(iso, n) { const d = dateDe(iso); d.setDate(d.getDate() + n); return isoDe(d); }
 
 // Image de l'événement (photo publiée par la page source) ou, à défaut, pastille du thème
 function vignette(ev, classe = "vignette") {
@@ -434,26 +439,16 @@ function afficherCalendrier() {
   const liste = evenementsVisibles();
   const parDate = {};
   liste.forEach((e) => (parDate[e.date] ||= []).push(e));
-  const dates = Object.keys(parDate);
+  const dates = Object.keys(parDate).sort();
   if (!dates.includes(jourActif)) jourActif = dates[0] || null;
+  joursAvecEvenements = parDate;
   $("#calendrier-resume").textContent = liste.length
     ? `${liste.length} événement${liste.length > 1 ? "s" : ""} à venir selon vos filtres`
     : "";
 
-  // Barre des jours à faire défiler (façon Doctolib)
-  let moisPrecedent = "";
-  $("#jours").innerHTML = dates.map((d) => {
-    const date = dateDe(d);
-    const mois = date.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "");
-    const nouveauMois = mois !== moisPrecedent;
-    moisPrecedent = mois;
-    return `${nouveauMois ? `<span class="jours-mois">${mois}</span>` : ""}
-      <button type="button" class="jour-puce" data-aller-jour="${d}" aria-pressed="${d === jourActif}">
-        <span>${date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "")}</span>
-        <strong>${date.getDate()}</strong>
-        <span class="jour-points">${parDate[d].slice(0, 3).map(() => "<i></i>").join("")}</span>
-      </button>`;
-  }).join("");
+  // Barre des jours : une semaine du lundi au dimanche, flèches pour changer de semaine
+  if (!semaineDebut) semaineDebut = lundiDe(jourActif || aujourdhuiISO());
+  dessinerSemaine();
   $("#jours").hidden = !dates.length;
 
   $("#calendrier-liste").innerHTML = dates.length ? dates.map((d) => {
@@ -481,7 +476,51 @@ $("#calendrier-liste").addEventListener("click", (e) => {
   const plus = e.target.closest("[data-jour]");
   if (plus) { const d = plus.dataset.jour; joursDeplies.has(d) ? joursDeplies.delete(d) : joursDeplies.add(d); afficherCalendrier(); }
 });
+// Semaine affichée : en marron les jours où il y a un événement pour vous, en beige les autres (non cliquables)
+function dessinerSemaine() {
+  const aujourdhui = aujourdhuiISO();
+  const dates = Object.keys(joursAvecEvenements).sort();
+  const premiere = lundiDe(aujourdhui);
+  const derniere = dates.length ? lundiDe(dates[dates.length - 1]) : premiere;
+  if (semaineDebut < premiere) semaineDebut = premiere;
+  if (semaineDebut > derniere) semaineDebut = derniere;
+  const jours = Array.from({ length: 7 }, (_, i) => decalerJours(semaineDebut, i));
+  const debut = dateDe(jours[0]);
+  const fin = dateDe(jours[6]);
+  const mois = (d) => d.toLocaleDateString("fr-FR", { month: "long" });
+  const titre = debut.getMonth() === fin.getMonth()
+    ? `${debut.getDate()} au ${fin.getDate()} ${mois(fin)}`
+    : `${debut.getDate()} ${mois(debut)} au ${fin.getDate()} ${mois(fin)}`;
+  $("#jours").innerHTML = `
+    <div class="semaine-entete">
+      <button type="button" class="semaine-fleche" data-semaine="-1" aria-label="Semaine précédente" ${semaineDebut <= premiere ? "disabled" : ""}><i data-lucide="chevron-left"></i></button>
+      <span class="semaine-titre">Semaine du ${titre}</span>
+      <button type="button" class="semaine-fleche" data-semaine="1" aria-label="Semaine suivante" ${semaineDebut >= derniere ? "disabled" : ""}><i data-lucide="chevron-right"></i></button>
+    </div>
+    <div class="semaine-jours">${jours.map((d) => {
+      const date = dateDe(d);
+      const nomJour = date.toLocaleDateString("fr-FR", { weekday: "short" }).replace(".", "");
+      const evs = joursAvecEvenements[d];
+      if (!evs) {
+        return `<span class="jour-puce jour-vide${d < aujourdhui ? " jour-passe" : ""}"${d === aujourdhui ? ' aria-current="date"' : ""}>
+          <span>${nomJour}</span><strong>${date.getDate()}</strong><span class="jour-points"></span></span>`;
+      }
+      return `<button type="button" class="jour-puce jour-plein" data-aller-jour="${d}" aria-pressed="${d === jourActif}"
+          aria-label="${majuscule(formaterDate(d))} : ${evs.length} événement${evs.length > 1 ? "s" : ""} pour vous"${d === aujourdhui ? ' aria-current="date"' : ""}>
+          <span>${nomJour}</span><strong>${date.getDate()}</strong>
+          <span class="jour-points">${evs.slice(0, 3).map(() => "<i></i>").join("")}</span>
+        </button>`;
+    }).join("")}</div>`;
+  icones();
+}
+
 $("#jours").addEventListener("click", (e) => {
+  const fleche = e.target.closest("[data-semaine]");
+  if (fleche) {
+    semaineDebut = decalerJours(semaineDebut, 7 * Number(fleche.dataset.semaine));
+    dessinerSemaine();
+    return;
+  }
   const b = e.target.closest("[data-aller-jour]");
   if (!b) return;
   jourActif = b.dataset.allerJour;
