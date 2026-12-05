@@ -52,7 +52,7 @@ Aucune installation : pas de Node.js, pas de build. L'appli s'ouvre même en dou
 | Matthieu | `matthieu` | _à définir_     |
 | Axel     | `axel`     | _à définir_     |
 | Lucca    | `lucca`    | _à définir_     |
-| Martin   | `martin`   | _à définir_     |
+| Martin   | `martin`   | codeur backend     |
 
 ## Démarrer
 
@@ -155,3 +155,7 @@ Le site est 100 % statique : il se déploie tel quel sur **Vercel** (gratuit).
 3. **Deploy** → Vercel donne une URL publique du type `https://codingarena-xxx.vercel.app`.
 
 Chaque `push` sur la branche déployée met le site à jour automatiquement.
+
+##architecture du projet
+
+se référer à architecture.txt pour l'architecture du projet
