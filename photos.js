@@ -35,8 +35,21 @@ const PHOTOS_SOURCES = {
   156: "https://bonjour-clermont.fr/api/image?u=https%3A%2F%2Fwww.clermontauvergnevolcans.com%2Fwp-content%2Fuploads%2Fexternal%2F43815710.png&v=2&w=1600&f=jpeg",
 };
 
-// Logos des organisateurs (site officiel de la ferme ou de l'association), affichés dans le rond
-// de profil quand le lieu n'a pas de photo. Hébergés sur le site d'origine. Relevé le 5 décembre 2026.
+// Logos des organisateurs (site officiel de la ferme, de l'association ou de la cause), affichés
+// dans le rond de profil à côté du nom. Hébergés sur le site d'origine. Relevé le 5 décembre 2026.
+const ORGAS = {
+  telethon: "https://www.afm-telethon.fr/sites/default/files/styles/gen/unstyle/d751713988987e9331980363e24189ce/4486_Telethon.FR_Vect.png?t=n9VJV13Z",
+  secours: "https://www.secourspopulaire.fr/app/uploads/sites/3/2025/04/logo-desktop.svg",
+  restos: "https://www.restosducoeur.org/wp-content/uploads/2016/04/cropped-logo-300x300.png",
+  banque: "https://www.banquealimentaire.org/themes/custom/customer/logo.svg",
+  emmaus: "https://emmaus-france.org/wp-content/themes/emmausfr/assets/img/logo-emmaus-france.svg",
+  lille: "https://www.lille.fr/extension/yosemite_custom/design/www/images/logo.png",
+  carreau: "https://www.lecarreaudutemple.eu/app/uploads/2026/09/favicon_cdt-300x300.png",
+  busmagique: "https://www.lebusmagique.fr/medias/images/cropped-logo-192-180x180.png?v=1",
+  ptitsgratteurs: "https://lesptitsgratteurs.fr/wp-content/uploads/icon_lpg.svg",
+};
+const logoPour = (url, ids) => Object.fromEntries(ids.map((id) => [id, url]));
+
 const LOGOS_SOURCES = {
   11: "https://www.cueillettedelafermeduparadis.fr/images/facebook-images/LOGO_la-ferme-du-paradis.jpg",
   12: "https://www.aux-4-vents.fr/themes/defaut/img/elementgraphique/element_graphique_30.webp?v=1793111038",
@@ -50,4 +63,15 @@ const LOGOS_SOURCES = {
   148: "https://www.spf37.org/wp-content/themes/spf37/images/logo-Secours-Populaire-Francais.jpg",
   149: "https://www.spf37.org/wp-content/themes/spf37/images/logo-Secours-Populaire-Francais.jpg",
   151: "https://www.verger-de-taille.com/images/logo-vergers-1-350x350.png",
+
+  // Grands organisateurs et causes (logo officiel de leur site)
+  ...logoPour(ORGAS.telethon, [1, 4, 111, 115, 116, 119, 142, 145, 155, 156]),
+  ...logoPour(ORGAS.secours, [102, 131, 135, 138, 152]),
+  ...logoPour(ORGAS.restos, [112, 124]),
+  ...logoPour(ORGAS.banque, [6]),
+  ...logoPour(ORGAS.emmaus, [139]),
+  ...logoPour(ORGAS.lille, [3]),
+  ...logoPour(ORGAS.carreau, [101]),
+  ...logoPour(ORGAS.busmagique, [8]),
+  ...logoPour(ORGAS.ptitsgratteurs, [132]),
 };
