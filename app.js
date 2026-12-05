@@ -776,24 +776,23 @@ function afficherHeros() {
 /* Pourquoi s'engager : chiffres réels d'associations caritatives présentes à Lille, à côté
    de photos publiées par ces associations. Chaque chiffre renvoie à sa source officielle. */
 const SOURCES = {
-  restos: { nom: "Restos du Cœur Hauts-de-France, 41e campagne", lien: "https://www.restosducoeur.org/wp-content/uploads/2016/04/dr01-hauts-de-france-2025-interactif.pdf" },
-  pfp: { nom: "Petits Frères des Pauvres, rapport d'activité 2025 Hauts-de-France", lien: "https://www.petitsfreresdespauvres.fr/wp-content/uploads/2024/01/RA2025-HdF_web.pdf" },
+  orva: { nom: "Observatoire régional de la vie associative (ORVA) Hauts-de-France, enquête engagement bénévole 2022, présentée aux Rencontres de la vie associative d'Amiens (26 novembre 2022)", lien: "https://www.maam.fr/assets/uploads/medias/outil/outil-1402-1674557759.pdf" },
   rs: { nom: "Recherches & Solidarités, La France bénévole 2025 (bénévoles des Restos du Cœur, de la Croix-Rouge, du CCFD-Terre Solidaire et des Petits Frères des Pauvres)", lien: "https://recherches-solidarites.org/wp-content/uploads/2025/05/La-France-benevole-26-05-2025.pdf" },
 };
 const ENGAGER = [
-  { photo: PHOTOS.distribution, chiffre: "8 257", titre: "bénévoles aux Restos du Cœur dans les Hauts-de-France",
-    texte: "Ensemble, ils ont servi 16,2 millions de repas en 2024-2025. Chaque paire de bras compte.", source: "restos" },
+  { photo: PHOTOS.distribution, chiffre: "71 %", titre: "des associations de la région ont du mal à recruter des bénévoles de terrain",
+    texte: "Le premier frein cité, c'est le temps. Une heure, une seule fois, c'est déjà une vraie aide.", source: "orva" },
   { photo: PHOTOS.sourires, chiffre: "69 %", titre: "des bénévoles solidaires citent d'abord le contact et les échanges",
     texte: "Venir une seule fois, c'est déjà rencontrer du monde : la moitié parle aussi de convivialité.", source: "rs" },
-  { photo: PHOTOS.noel, chiffre: "216", titre: "nouveaux bénévoles aux Petits Frères des Pauvres en 2025",
-    texte: "Ils font partie des 871 bénévoles de la région qui accompagnent des personnes âgées isolées.", source: "pfp" },
+  { photo: PHOTOS.noel, chiffre: "74 %", titre: "peinent à trouver des bénévoles pour les responsabilités : présidence, trésorerie, secrétariat",
+    texte: "Les freins cités : le temps passé à l'administratif, la peur des responsabilités et le manque de formation.", source: "orva" },
   { photo: PHOTOS.collecte, chiffre: "85 %", titre: "s'engagent pour être utiles et agir pour les autres",
     texte: "Et 62 % citent « être efficace et utile » parmi leurs principales satisfactions.", source: "rs" },
 ];
 const ENGAGER_CHIFFRES = [
-  { chiffre: "30 000", texte: "bénévoles occasionnels aux Restos du Cœur en France : participer une fois, ça compte", source: "restos" },
-  { chiffre: "131 006", texte: "personnes inscrites à l'aide alimentaire des Restos dans les Hauts-de-France", source: "restos" },
-  { chiffre: "861", texte: "personnes accompagnées par les Petits Frères des Pauvres dans la région", source: "pfp" },
+  { chiffre: "79 %", texte: "des associations de la région associent d'abord le bénévolat au mot « engagement »", source: "orva" },
+  { chiffre: "72 %", texte: "y associent la convivialité : on s'engage aussi pour rencontrer du monde", source: "orva" },
+  { chiffre: "55 %", texte: "des associations jugent que mieux se faire connaître est le levier le plus efficace pour trouver des bénévoles", source: "orva" },
 ];
 const lienSource = (cle) => `<a class="engager-source" href="${SOURCES[cle].lien}" target="_blank" rel="noopener noreferrer">Source : ${echapper(SOURCES[cle].nom)}</a>`;
 
@@ -802,7 +801,7 @@ function afficherEngager() {
     <header class="vue-entete engager-entete">
       <p class="surtitre">Pourquoi s'engager</p>
       <h1>Une fois ou chaque semaine, ça change tout.</h1>
-      <p class="sous-titre">Ce que disent les chiffres des associations caritatives de la région.</p>
+      <p class="sous-titre">Ce que disent les associations des Hauts-de-France et leurs bénévoles.</p>
     </header>
     <div class="damier">${ENGAGER.map((b, i) => {
       const photo = `<figure class="damier-photo">
