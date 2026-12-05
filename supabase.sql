@@ -32,6 +32,10 @@ alter table public.evenements alter column owner_id set not null;
 
 alter table public.evenements alter column created_at set default now();
 
+-- Heures de début et de fin (format "HH:MM", facultatives) : format du site d'Agathe
+alter table public.evenements add column if not exists heure text;
+alter table public.evenements add column if not exists heure_fin text;
+
 alter table public.evenements alter column titre set not null;
 alter table public.evenements alter column asso set not null;
 alter table public.evenements alter column description set not null;
@@ -53,18 +57,29 @@ alter table public.evenements alter column lien set not null;
 alter table public.evenements drop constraint if exists evt_titre;
 alter table public.evenements add constraint evt_titre check (char_length(titre) between 4 and 80);
 
+-- Identifiant : uniquement un UUID (empêche d'injecter du code via l'id)
+alter table public.evenements drop constraint if exists evt_id;
+alter table public.evenements add constraint evt_id check (id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+
 alter table public.evenements drop constraint if exists evt_asso;
-alter table public.evenements add constraint evt_asso check (char_length(asso) between 2 and 60);
+alter table public.evenements add constraint evt_asso check (char_length(asso) between 2 and 80);
 
 alter table public.evenements drop constraint if exists evt_description;
-alter table public.evenements add constraint evt_description check (char_length(description) between 20 and 1200);
+alter table public.evenements add constraint evt_description check (char_length(description) between 10 and 500);
 
 alter table public.evenements drop constraint if exists evt_lieu;
 alter table public.evenements add constraint evt_lieu check (char_length(lieu) between 1 and 120 and char_length(quartier) <= 60);
 
--- Date au format du site : "AAAA-MM-JJTHH:MM" (heure de Lille)
+-- Date au format du site : "AAAA-MM-JJ" ; heures "HH:MM" facultatives, fin après début
 alter table public.evenements drop constraint if exists evt_date;
-alter table public.evenements add constraint evt_date check (date ~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$');
+alter table public.evenements add constraint evt_date check (date ~ '^\d{4}-\d{2}-\d{2}$');
+
+alter table public.evenements drop constraint if exists evt_heures;
+alter table public.evenements add constraint evt_heures check (
+  (heure is null or heure ~ '^\d{2}:\d{2}$')
+  and (heure_fin is null or heure_fin ~ '^\d{2}:\d{2}$')
+  and (heure is null or heure_fin is null or heure_fin > heure)
+);
 
 alter table public.evenements drop constraint if exists evt_zone;
 alter table public.evenements add constraint evt_zone check (zone in ('lille', 'mel'));
@@ -74,12 +89,12 @@ alter table public.evenements drop constraint if exists evt_coordonnees;
 alter table public.evenements add constraint evt_coordonnees check (lat between 50.4 and 50.9 and lng between 2.7 and 3.4);
 
 alter table public.evenements drop constraint if exists evt_prix;
-alter table public.evenements add constraint evt_prix check (prix >= 0 and prix <= 1000);
+alter table public.evenements add constraint evt_prix check (prix >= 0 and prix <= 500);
 
--- 1 à 3 thématiques, parmi la liste connue (anti-abus des filtres)
+-- 1 ou 2 thématiques, parmi la liste connue (anti-abus des filtres)
 alter table public.evenements drop constraint if exists evt_themes;
 alter table public.evenements add constraint evt_themes check (
-  cardinality(themes) between 1 and 3
+  cardinality(themes) between 1 and 2
   and themes <@ array['sport', 'ecologie', 'social', 'culture', 'animaux', 'education']::text[]
 );
 
@@ -92,7 +107,7 @@ alter table public.evenements add constraint evt_lien check (lien ~* '^https?://
 
 -- Pas de doublon : même titre le même jour
 drop index if exists public.evenements_sans_doublon;
-create unique index evenements_sans_doublon on public.evenements (lower(titre), left(date, 10));
+create unique index evenements_sans_doublon on public.evenements (lower(titre), date);
 
 -- ------------------------------------------------------------
 -- 5. Administrateurs du site
@@ -148,7 +163,7 @@ create policy "Ajout par un utilisateur connecte"
   to authenticated
   with check (
     owner_id = auth.uid()
-    and date >= to_char(now() at time zone 'Europe/Paris', 'YYYY-MM-DD"T"HH24:MI')
+    and date >= to_char(now() at time zone 'Europe/Paris', 'YYYY-MM-DD')
     and (
       select count(*) from public.evenements e
       where e.owner_id = auth.uid()
