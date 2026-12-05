@@ -2,7 +2,7 @@
    app.js — Logique de LilleAsso
    ------------------------------------------------------------
    Sommaire :
-   1.  Stockage (localStorage) et état de l'application
+   1.  Stockage (localStorage), Supabase et état de l'application
    2.  Outils (dates, texte, filtres)
    3.  Navigation (onglets, tiroir)
    4.  Onboarding : création de compte, QCM, récapitulatif
@@ -18,7 +18,7 @@
 "use strict";
 
 /* ============================================================
-   1. STOCKAGE ET ÉTAT
+   1. STOCKAGE, SUPABASE ET ÉTAT
    ============================================================ */
 
 /* Clés utilisées dans le localStorage du navigateur */
@@ -40,6 +40,205 @@ const CONFIG = {
   delaiVerifMs: 700,                // durée de chaque étape de vérification simulée
   delaiPaiementMs: 1500             // durée du paiement simulé
 };
+
+/* ------------------------------------------------------------
+   SUPABASE : base de données partagée des événements
+   - La clé "publishable" est faite pour être publique : la sécurité
+     repose sur les règles d'accès (RLS) définies dans supabase.sql.
+   - Ne JAMAIS mettre ici la clé secrète (sb_secret_...).
+   ------------------------------------------------------------ */
+const SUPABASE_URL = "https://fijrkqncwuarvsqkxmmf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_OrCvfaPIl7sB117jmwp8Pg_EikRQtKw";
+const TABLE_EVENEMENTS = "evenements";
+const COLONNES_EVENEMENT = "id, titre, asso, description, date, lieu, quartier, zone, lat, lng, prix, themes, engagement, lien, owner_id, created_at";
+
+/* Si la bibliothèque Supabase n'a pas pu se charger (CDN, hors ligne),
+   le site continue de fonctionner, sans les événements partagés. */
+const supabaseClient = (window.supabase && typeof window.supabase.createClient === "function")
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
+
+/* Messages d'erreur compréhensibles à partir des codes Supabase / PostgreSQL */
+function messageErreurSupabase(error, action) {
+  const code = error && error.code;
+  const texte = String((error && error.message) || "").toLowerCase();
+  if (code === "23505") return "Un événement portant ce titre existe déjà ce jour-là.";
+  if (code === "23514") return "Événement refusé par la base : un champ ne respecte pas les règles (thématiques, lien, date, longueur).";
+  if (code === "42501") return action === "publier"
+    ? "Publication refusée : date passée ou trop d'événements publiés en 24 h."
+    : "Action refusée : vous n'avez pas les droits.";
+  if (texte.includes("anonymous")) return "La connexion anonyme est désactivée dans Supabase (Authentication).";
+  if (texte.includes("fetch") || texte.includes("network")) return "Connexion à la base impossible. Vérifiez votre connexion internet.";
+  return action === "publier" ? "Impossible de publier l'événement." : "Impossible de supprimer l'événement.";
+}
+
+/* Identifiant de l'utilisateur Supabase de ce navigateur (sans réseau : lu dans la session enregistrée) */
+async function lireUtilisateurSupabase() {
+  if (!supabaseClient) return null;
+  try {
+    const { data } = await supabaseClient.auth.getSession();
+    return (data && data.session && data.session.user) ? data.session.user.id : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* Garantit une session (connexion anonyme) avant de publier.
+   La session est conservée par Supabase dans ce navigateur : c'est elle
+   qui permet ensuite à l'auteur de supprimer ses propres événements. */
+async function assurerSessionSupabase() {
+  const id = await lireUtilisateurSupabase();
+  if (id) return { id };
+  const { data, error } = await supabaseClient.auth.signInAnonymously();
+  if (error) return { error };
+  return { id: data.user.id };
+}
+
+/* Charge les événements à venir depuis Supabase.
+   Renvoie { evenements: [...] } ou { erreur: "message" } */
+async function fetchEvents() {
+  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
+  try {
+    const { data, error } = await supabaseClient
+      .from(TABLE_EVENEMENTS)
+      .select(COLONNES_EVENEMENT)
+      .gte("date", cleJour(new Date()))
+      .order("date", { ascending: true });
+    if (error) {
+      console.error("Erreur chargement événements :", error);
+      return { erreur: "Impossible de charger les événements." };
+    }
+    return { evenements: (data || []).map(normaliserEvenement) };
+  } catch (e) {
+    console.error("Erreur chargement événements :", e);
+    return { erreur: "Connexion à la base impossible." };
+  }
+}
+
+/* Uniformise une ligne de la base (types et valeurs par défaut) */
+function normaliserEvenement(ligne) {
+  return Object.assign({}, ligne, {
+    id: String(ligne.id),
+    prix: Number(ligne.prix) || 0,
+    lat: Number(ligne.lat),
+    lng: Number(ligne.lng),
+    themes: Array.isArray(ligne.themes) ? ligne.themes : []
+  });
+}
+
+/* Publie un nouvel événement. Renvoie { evenement } ou { erreur } */
+async function addEventToSupabase(eventObj) {
+  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
+  try {
+    const session = await assurerSessionSupabase();
+    if (session.error) {
+      console.error("Erreur connexion anonyme :", session.error);
+      return { erreur: messageErreurSupabase(session.error, "publier") };
+    }
+    etat.utilisateurId = session.id;
+
+    // owner_id et id sont remplis par la base (valeurs par défaut)
+    const { data, error } = await supabaseClient
+      .from(TABLE_EVENEMENTS)
+      .insert([eventObj])
+      .select(COLONNES_EVENEMENT)
+      .single();
+    if (error) {
+      console.error("Erreur publication événement :", error);
+      return { erreur: messageErreurSupabase(error, "publier") };
+    }
+    return { evenement: normaliserEvenement(data) };
+  } catch (e) {
+    console.error("Erreur publication événement :", e);
+    return { erreur: "Connexion à la base impossible." };
+  }
+}
+
+/* Supprime un événement. La RLS n'autorise que son auteur :
+   si aucune ligne n'est supprimée, c'est qu'on n'en avait pas le droit. */
+async function deleteEventFromSupabase(eventId) {
+  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
+  try {
+    const { data, error } = await supabaseClient
+      .from(TABLE_EVENEMENTS)
+      .delete()
+      .eq("id", eventId)
+      .select("id");
+    if (error) {
+      console.error("Erreur suppression événement :", error);
+      return { erreur: messageErreurSupabase(error, "supprimer") };
+    }
+    if (!data || data.length === 0) return { erreur: "Suppression refusée : seul l'auteur de l'événement peut le supprimer." };
+    return { ok: true };
+  } catch (e) {
+    console.error("Erreur suppression événement :", e);
+    return { erreur: "Connexion à la base impossible." };
+  }
+}
+
+/* ---------- Administration ----------
+   Un administrateur est un compte Supabase (e-mail + mot de passe)
+   déclaré dans la table `admins` (voir supabase.sql, étape 8).
+   La vraie protection est la règle RLS de suppression : ce code ne
+   fait qu'afficher les boutons. */
+
+/* Utilisateur Supabase actuellement connecté dans ce navigateur */
+async function lireSessionUtilisateur() {
+  if (!supabaseClient) return null;
+  try {
+    const { data } = await supabaseClient.auth.getSession();
+    return (data && data.session && data.session.user) ? data.session.user : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* Demande à la base si l'utilisateur connecté est administrateur */
+async function verifierAdmin() {
+  if (!supabaseClient || !etat.utilisateurId) return false;
+  try {
+    const { data, error } = await supabaseClient.rpc("est_admin");
+    if (error) {
+      console.error("Erreur vérification admin :", error);
+      return false;
+    }
+    return data === true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/* Connexion administrateur. Renvoie { ok } ou { erreur } */
+async function connexionAdmin(email, motDePasse) {
+  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
+  try {
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: motDePasse });
+    if (error) {
+      console.error("Erreur connexion admin :", error);
+      return { erreur: "E-mail ou mot de passe incorrect." };
+    }
+    etat.utilisateurId = data.user.id;
+    etat.adminEmail = data.user.email || email;
+    etat.estAdmin = await verifierAdmin();
+    if (!etat.estAdmin) {
+      await deconnexionAdmin();
+      return { erreur: "Ce compte n'est pas déclaré comme administrateur." };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { erreur: "Connexion à la base impossible." };
+  }
+}
+
+/* Quitte le mode administrateur (ferme la session Supabase de ce navigateur) */
+async function deconnexionAdmin() {
+  if (supabaseClient) {
+    try { await supabaseClient.auth.signOut(); } catch (e) { /* sans effet */ }
+  }
+  etat.utilisateurId = null;
+  etat.estAdmin = false;
+  etat.adminEmail = null;
+}
 
 /* Lit une valeur JSON dans le localStorage (ou renvoie la valeur par défaut) */
 function lire(cle, defaut) {
@@ -75,7 +274,12 @@ const etat = {
   filtres: lire(CLES.filtres, filtresParDefaut()),
   favoris: lire(CLES.favoris, []),
   abonnement: lire(CLES.abonnement, null),
-  ajoutes: lire(CLES.evenements, []),
+  ajoutes: [],                // événements de la base Supabase (chargés au démarrage)
+  utilisateurId: null,        // identifiant Supabase de ce navigateur (auteur)
+  estAdmin: false,            // compte administrateur connecté ?
+  adminEmail: null,
+  chargement: true,           // chargement des événements en cours
+  erreurChargement: null,     // message si la base n'a pas répondu
   prefs: Object.assign({ parDate: 3, tiroirReplie: false }, lire(CLES.prefs, {})),
   onglet: "calendrier",
   toutVoir: false,
@@ -184,13 +388,13 @@ function lienValide(lien) {
   }
 }
 
-/* Tous les événements (départ + ajoutés), y compris passés */
+/* Tous les événements (départ + Supabase), y compris passés */
 function catalogue() {
   return [...EVENEMENTS_INITIAUX, ...etat.ajoutes];
 }
 
 function evenementParId(id) {
-  return catalogue().find(e => e.id === id);
+  return catalogue().find(e => String(e.id) === String(id));
 }
 
 /* Événements à venir (à partir d'aujourd'hui), triés par date */
@@ -222,7 +426,7 @@ function evenementsVisibles() {
 }
 
 function estFavori(id) {
-  return etat.favoris.includes(id);
+  return etat.favoris.some(f => String(f) === String(id));
 }
 
 /* Petites pastilles (thématiques + prix) d'un événement */
@@ -525,6 +729,34 @@ function renderCalendrier() {
   const liste = evenementsVisibles();
   const zone = $("#liste-calendrier");
 
+  // Chargement depuis la base en cours
+  if (etat.chargement && liste.length === 0) {
+    zone.innerHTML = `<div class="bloc vide"><span class="chargement fonce"></span><p>Chargement des événements…</p></div>`;
+    return;
+  }
+
+  // La base n'a pas répondu
+  if (etat.erreurChargement && liste.length === 0) {
+    zone.innerHTML = `
+      <div class="bloc vide">
+        <i class="fa-solid fa-plug-circle-xmark"></i>
+        <p>${esc(etat.erreurChargement)}</p>
+        <button class="btn btn-secondaire" type="button" data-action="recharger">Réessayer</button>
+      </div>`;
+    return;
+  }
+
+  // Aucun événement publié du tout
+  if (evenementsAVenir().length === 0) {
+    zone.innerHTML = `
+      <div class="bloc vide">
+        <i class="fa-regular fa-calendar-plus"></i>
+        <p>Aucun événement à venir pour l'instant.<br />Vous êtes une association ? Publiez le premier depuis votre profil.</p>
+        <button class="btn btn-secondaire" type="button" data-action="espace-orga">Espace Association</button>
+      </div>`;
+    return;
+  }
+
   if (liste.length === 0) {
     zone.innerHTML = `
       <div class="bloc vide">
@@ -576,7 +808,7 @@ function renderCalendrier() {
 
 /* Fait clignoter un événement (après publication) */
 function surlignerEvenement(id) {
-  const el = document.querySelector(`#liste-calendrier [data-ouvrir="${CSS.escape(id)}"]`);
+  const el = document.querySelector(`#liste-calendrier [data-ouvrir="${CSS.escape(String(id))}"]`);
   if (!el) return;
   const cache = el.closest(".evts-caches");
   if (cache && !cache.classList.contains("ouvert")) {
@@ -614,12 +846,25 @@ function ficheHTML(evt) {
         <button type="button" class="btn btn-secondaire btn-favori ${fav ? "actif" : ""}" data-favori="${esc(evt.id)}">
           <i class="fa-${fav ? "solid" : "regular"} fa-heart"></i> ${fav ? "Dans vos favoris" : "Ajouter aux favoris"}
         </button>
+        ${lienValide(evt.lien) ? `
         <a class="btn btn-principal" href="${esc(evt.lien)}" target="_blank" rel="noopener noreferrer">
           S'inscrire / Voir sur le site officiel <i class="fa-solid fa-arrow-up-right-from-square"></i>
-        </a>
+        </a>` : `<span class="btn btn-principal" aria-disabled="true" style="opacity:.5">Lien officiel indisponible</span>`}
       </div>
       <p class="fiche-note">L'inscription et l'éventuel paiement se font sur le site de l'organisateur.</p>
+      ${peutSupprimer(evt) ? `
+      <p style="text-align:center; margin:12px 0 0">
+        <button type="button" class="btn btn-danger" data-supprimer-evt="${esc(evt.id)}">
+          <i class="fa-solid fa-trash"></i> Supprimer${etat.estAdmin && evt.owner_id !== etat.utilisateurId ? " (administrateur)" : ""}
+        </button>
+      </p>` : ""}
     </div>`;
+}
+
+/* L'utilisateur peut-il supprimer cet événement ? (auteur ou admin, événements de la base uniquement) */
+function peutSupprimer(evt) {
+  if (!evt || !evt.owner_id) return false;
+  return etat.estAdmin || (!!etat.utilisateurId && evt.owner_id === etat.utilisateurId);
 }
 
 function ouvrirFiche(id) {
@@ -630,17 +875,17 @@ function ouvrirFiche(id) {
 
 function basculerFavori(id) {
   if (estFavori(id)) {
-    etat.favoris = etat.favoris.filter(f => f !== id);
+    etat.favoris = etat.favoris.filter(f => String(f) !== String(id));
     toast("Retiré des favoris");
   } else {
-    etat.favoris.push(id);
+    etat.favoris.push(String(id));
     toast("Ajouté aux favoris ❤");
   }
   ecrire(CLES.favoris, etat.favoris);
 
   // Mise à jour de la fiche ouverte et des vues
   const evt = evenementParId(id);
-  if (evt && !$("#modal").hidden && $(`#modal [data-favori="${CSS.escape(id)}"]`)) {
+  if (evt && !$("#modal").hidden && $(`#modal [data-favori="${CSS.escape(String(id))}"]`)) {
     $("#modal-contenu").innerHTML = ficheHTML(evt);
   }
   rafraichirVues();
@@ -750,6 +995,12 @@ function renderProfil() {
     <div class="ligne-param"><span>Membre depuis</span><span class="valeur">${esc(membreDepuis)}</span></div>
     <div class="ligne-param"><span>Espace organisateur</span><span class="valeur">${abo ? `Abonné (${esc(FORMULES[abo.formule]?.libelle || "")})` : "Non abonné"}</span></div>
     <div class="ligne-param">
+      <span>Administration</span>
+      <span class="valeur">${etat.estAdmin
+        ? `<i class="fa-solid fa-user-shield"></i> ${esc(etat.adminEmail || "administrateur")} · <button type="button" class="btn btn-lien" data-action="quitter-admin">Quitter le mode admin</button>`
+        : `<button type="button" class="btn btn-lien" data-action="connexion-admin"><i class="fa-solid fa-user-shield"></i> Connexion administrateur</button>`}</span>
+    </div>
+    <div class="ligne-param">
       <label for="pref-par-date">Événements affichés par date avant « Montrer plus »</label>
       <select id="pref-par-date">
         ${[2, 3, 4].map(n => `<option value="${n}" ${Number(etat.prefs.parDate) === n ? "selected" : ""}>${n}</option>`).join("")}
@@ -758,7 +1009,7 @@ function renderProfil() {
     <div class="param-actions">
       <button type="button" class="btn btn-danger" data-action="deconnexion"><i class="fa-solid fa-right-from-bracket"></i> Se déconnecter</button>
     </div>
-    <small style="color: var(--texte-doux)">La déconnexion réinitialise la démo : profil, filtres, favoris, abonnement et événements ajoutés sont effacés de ce navigateur.</small>`;
+    <small style="color: var(--texte-doux)">La déconnexion réinitialise la démo : profil, filtres, favoris et abonnement sont effacés de ce navigateur.</small>`;
 }
 
 /* Changement d'un filtre dans le profil */
@@ -776,11 +1027,62 @@ function changerFiltreProfil(input) {
   toast("Filtres enregistrés");
 }
 
+function ouvrirConnexionAdmin() {
+  ouvrirModal(`
+    <div class="modal-simple">
+      <h2 id="modal-titre"><i class="fa-solid fa-user-shield" style="color: var(--terracotta)"></i> Connexion administrateur</h2>
+      <p>Réservé à l'équipe du site : permet de supprimer n'importe quel événement.</p>
+      <form id="form-admin" novalidate>
+        <div class="champ">
+          <label for="admin-email">E-mail</label>
+          <input id="admin-email" type="email" autocomplete="username" required />
+        </div>
+        <div class="champ">
+          <label for="admin-mdp">Mot de passe</label>
+          <input id="admin-mdp" type="password" autocomplete="current-password" required />
+        </div>
+        <p id="admin-erreur" class="msg-erreur" style="color: var(--rouge)" hidden></p>
+        <div class="fiche-actions">
+          <button type="button" class="btn btn-secondaire" data-fermer-modal>Annuler</button>
+          <button type="submit" class="btn btn-principal" id="btn-admin-connexion">Se connecter</button>
+        </div>
+      </form>
+    </div>`);
+  $("#admin-email").focus();
+}
+
+async function traiterConnexionAdmin() {
+  const email = $("#admin-email").value.trim();
+  const mdp = $("#admin-mdp").value;
+  const erreur = $("#admin-erreur");
+  if (!email || !mdp) {
+    erreur.textContent = "Saisissez l'e-mail et le mot de passe.";
+    erreur.hidden = false;
+    return;
+  }
+  const btn = $("#btn-admin-connexion");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="chargement"></span> Connexion…`;
+  const resultat = await connexionAdmin(email, mdp);
+  if (resultat.erreur) {
+    // La modale a pu être fermée pendant l'attente
+    if (!$("#admin-erreur")) return;
+    erreur.textContent = resultat.erreur;
+    erreur.hidden = false;
+    btn.disabled = false;
+    btn.textContent = "Se connecter";
+    return;
+  }
+  fermerModal();
+  rafraichirVues();
+  toast("Mode administrateur activé : ouvrez une fiche pour la supprimer.");
+}
+
 function confirmerDeconnexion() {
   ouvrirModal(`
     <div class="modal-simple">
       <h2 id="modal-titre">Se déconnecter ?</h2>
-      <p>Toutes les données de la démo enregistrées dans ce navigateur seront effacées (profil, filtres, favoris, abonnement, événements ajoutés).</p>
+      <p>Toutes les données de la démo enregistrées dans ce navigateur seront effacées (profil, filtres, favoris, abonnement).</p>
       <div class="fiche-actions">
         <button type="button" class="btn btn-secondaire" data-fermer-modal>Annuler</button>
         <button type="button" class="btn btn-danger" data-action="deconnexion-confirmee">Se déconnecter</button>
@@ -1018,9 +1320,12 @@ function mettreAJourCompteurThemes() {
 function renderListeMesEvenements() {
   const zone = $("#mes-evenements");
   if (!zone) return;
-  const mes = [...etat.ajoutes].sort((a, b) => dateDe(a.date) - dateDe(b.date));
+  // Seuls les événements publiés depuis ce navigateur (même auteur Supabase)
+  const mes = etat.utilisateurId
+    ? etat.ajoutes.filter(e => e.owner_id === etat.utilisateurId).sort((a, b) => dateDe(a.date) - dateDe(b.date))
+    : [];
   zone.innerHTML = mes.length === 0
-    ? `<div class="vide"><i class="fa-regular fa-calendar-plus"></i><p>Vous n'avez encore publié aucun événement.</p></div>`
+    ? `<div class="vide"><i class="fa-regular fa-calendar-plus"></i><p>Vous n'avez encore publié aucun événement depuis ce navigateur.</p></div>`
     : mes.map(evt => `
         <div class="fav-item">
           ${evtItemHTML(evt, true)}
@@ -1183,7 +1488,7 @@ function lancerVerification(d) {
       <h2 id="modal-titre"><i class="fa-solid fa-shield-halved" style="color: var(--terracotta)"></i> Vérification avant publication</h2>
       <div class="bandeau bandeau-ambre" style="margin-top:14px">
         <i class="fa-solid fa-flask"></i>
-        <span><strong>Vérification simulée.</strong> Pour la démonstration, les contrôles sont faits localement dans le navigateur : aucune requête n'est envoyée au site de l'association.</span>
+        <span><strong>Vérification en partie simulée.</strong> Les filtres, le doublon et la date sont aussi contrôlés par la base de données. La cohérence avec le site de l'association est simulée : aucune requête n'est envoyée à ce site.</span>
       </div>
       <ul class="verif-liste" id="verif-liste">
         ${controles.map((c, i) => `
@@ -1226,10 +1531,31 @@ function afficherResultatVerification(controles, d) {
   }
 }
 
-function publierEvenement(d) {
-  const evt = Object.assign({ id: `user-${Date.now()}` }, d);
+async function publierEvenement(d) {
+  const btn = $("#btn-publier-final");
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="chargement"></span> Publication…`;
+  }
+
+  const resultat = await addEventToSupabase(d);
+  if (resultat.erreur) {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Publier l'événement`;
+    }
+    const zone = $("#verif-resultat");
+    if (zone && !zone.querySelector(".erreur-publication")) {
+      zone.insertAdjacentHTML("afterbegin", `<div class="bandeau bandeau-rouge erreur-publication"><i class="fa-solid fa-circle-xmark"></i><span></span></div>`);
+    }
+    const msg = zone && zone.querySelector(".erreur-publication span");
+    if (msg) msg.textContent = resultat.erreur;
+    toast(resultat.erreur);
+    return;
+  }
+
+  const evt = resultat.evenement;
   etat.ajoutes.push(evt);
-  ecrire(CLES.evenements, etat.ajoutes);
   fermerModal();
 
   // Si l'événement ne correspond pas aux filtres de l'utilisateur, on affiche tout
@@ -1259,10 +1585,20 @@ function confirmerSuppression(id) {
     </div>`);
 }
 
-function supprimerEvenement(id) {
-  etat.ajoutes = etat.ajoutes.filter(e => e.id !== id);
-  etat.favoris = etat.favoris.filter(f => f !== id);
-  ecrire(CLES.evenements, etat.ajoutes);
+async function supprimerEvenement(id) {
+  const btn = document.querySelector("[data-supprimer-confirme]");
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="chargement fonce"></span> Suppression…`;
+  }
+  const resultat = await deleteEventFromSupabase(id);
+  if (resultat.erreur) {
+    fermerModal();
+    toast(resultat.erreur);
+    return;
+  }
+  etat.ajoutes = etat.ajoutes.filter(e => String(e.id) !== String(id));
+  etat.favoris = etat.favoris.filter(f => String(f) !== String(id));
   ecrire(CLES.favoris, etat.favoris);
   fermerModal();
   rafraichirVues();
@@ -1379,7 +1715,19 @@ function brancherEvenements() {
 
     if ((el = t.closest("[data-action]"))) {
       const a = el.dataset.action;
-      if (a === "tout-voir") {
+      if (a === "connexion-admin") {
+        ouvrirConnexionAdmin();
+      } else if (a === "quitter-admin") {
+        deconnexionAdmin().then(() => {
+          rafraichirVues();
+          toast("Mode administrateur désactivé.");
+        });
+      } else if (a === "recharger") {
+        chargerEvenements();
+        renderCalendrier();
+      } else if (a === "espace-orga") {
+        ouvrirEspaceOrga();
+      } else if (a === "tout-voir") {
         etat.toutVoir = true;
         renderCalendrier();
         renderCarte();
@@ -1422,6 +1770,9 @@ function brancherEvenements() {
     if (e.target.id === "form-paiement") {
       e.preventDefault();
       traiterPaiement(e.target);
+    } else if (e.target.id === "form-admin") {
+      e.preventDefault();
+      traiterConnexionAdmin();
     } else if (e.target.id === "form-evenement") {
       e.preventDefault();
       const donnees = lireFormulaireEvenement();
@@ -1439,7 +1790,7 @@ function brancherEvenements() {
 }
 
 /* Démarrage */
-function demarrer() {
+async function demarrer() {
   // Nom de l'application partout
   document.title = `${APP_NAME} · Associations et bénévolat à Lille`;
   $$("[data-app-name]").forEach(el => { el.textContent = APP_NAME; });
@@ -1447,12 +1798,34 @@ function demarrer() {
   brancherEvenements();
   appliquerTiroir();
 
+  // L'interface s'affiche tout de suite ; les événements arrivent ensuite
   if (!etat.profil) {
     demarrerOnboarding("creation");
   } else {
     $("#app").hidden = false;
     afficherOnglet("calendrier");
   }
+
+  await chargerEvenements();
+}
+
+/* Charge (ou recharge) les événements partagés depuis Supabase */
+async function chargerEvenements() {
+  etat.chargement = true;
+  etat.erreurChargement = null;
+  const utilisateur = await lireSessionUtilisateur();
+  etat.utilisateurId = utilisateur ? utilisateur.id : null;
+  // Un compte anonyme n'est jamais admin : on ne questionne la base que pour un compte e-mail
+  etat.estAdmin = (utilisateur && !utilisateur.is_anonymous) ? await verifierAdmin() : false;
+  etat.adminEmail = etat.estAdmin ? utilisateur.email : null;
+  const resultat = await fetchEvents();
+  etat.chargement = false;
+  if (resultat.erreur) {
+    etat.erreurChargement = resultat.erreur;
+  } else {
+    etat.ajoutes = resultat.evenements;
+  }
+  rafraichirVues();
 }
 
 document.addEventListener("DOMContentLoaded", demarrer);
