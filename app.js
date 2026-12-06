@@ -1335,8 +1335,9 @@ function afficherProfil() {
     <details class="carte-blanche filtres-repli" id="profil-filtres-repli"${filtresOuverts ? " open" : ""}>
       <summary><h2>Mes filtres</h2><span class="filtres-triangle" aria-hidden="true"></span></summary>
       <div id="profil-filtres">${casesFiltres(etat.filtres, "profil")}</div>
+      <p id="profil-filtres-erreur" class="message-erreur" hidden></p>
       <div class="ligne-actions">
-        <button type="button" class="bouton bouton-secondaire" id="relancer-qcm">Relancer le questionnaire</button>
+        <button type="button" class="bouton bouton-principal" id="enregistrer-filtres" disabled>Enregistrer les modifications</button>
       </div>
     </details>
 
@@ -1385,13 +1386,25 @@ function afficherProfil() {
   // Favoris passés masqués si le paramètre est décoché
   if (!p.rappels) $("#profil-contenu").querySelectorAll(".favori-ligne").forEach((l) => { if (l.textContent.includes("· passé")) l.hidden = true; });
 
-  // Changer un filtre met à jour tout le site (sans redessiner le profil, pour garder la case active)
-  brancherCases($("#profil-filtres"), etat.filtres, () => {
+  // Mes filtres : les cases forment un brouillon ; « Pour vous » ne change qu'au clic sur « Enregistrer les modifications »
+  const brouillon = structuredClone(etat.filtres);
+  const boutonEnregistrer = $("#enregistrer-filtres");
+  const majBoutonEnregistrer = () => {
+    const manque = GROUPES.filter((g) => !brouillon[g.cle].length).map((g) => NOMS_FILTRES[g.cle]);
+    const err = $("#profil-filtres-erreur");
+    err.hidden = !manque.length;
+    err.textContent = manque.length ? `Cochez au moins une case dans : ${manque.join(", ")}.` : "";
+    boutonEnregistrer.disabled = !!manque.length || JSON.stringify(brouillon) === JSON.stringify(etat.filtres);
+  };
+  brancherCases($("#profil-filtres"), brouillon, majBoutonEnregistrer);
+  boutonEnregistrer.addEventListener("click", () => {
+    etat.filtres = structuredClone(brouillon);
     sauver(); joursDeplies.clear();
     $(".profil-tete .sous-titre").textContent = `${nbAVenir()}`;
     afficherHeros(); afficherCalendrier(); afficherCarte(); afficherChiffres(); icones();
+    majBoutonEnregistrer();
+    toast("Filtres enregistrés");
   });
-  $("#relancer-qcm").addEventListener("click", () => ouvrirQCM(true));
   $("#profil-filtres-repli").addEventListener("toggle", (e) => (filtresOuverts = e.currentTarget.open));
   $("#profil-parametres-repli").addEventListener("toggle", (e) => (parametresOuverts = e.currentTarget.open));
   $("#profil-favoris-repli").addEventListener("toggle", (e) => (favorisOuverts = e.currentTarget.open));
