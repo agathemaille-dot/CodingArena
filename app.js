@@ -670,7 +670,7 @@ function lundiDe(iso) { const d = dateDe(iso); d.setDate(d.getDate() - ((d.getDa
 function decalerJours(iso, n) { const d = dateDe(iso); d.setDate(d.getDate() + n); return isoDe(d); }
 const premierDuMois = (iso) => iso.slice(0, 8) + "01";
 function decalerMois(iso, n) { const d = dateDe(iso); return isoDe(new Date(d.getFullYear(), d.getMonth() + n, 1)); }
-const voirMois = () => (etat.filtres.dispos || []).includes("weekend"); // week-end coché (seul ou avec la semaine)
+const voirMois = () => true; // calendrier toujours en vue mois (la vue semaine reste dans le code, inutilisée)
 
 // Image de l'événement (photo publiée par la page source) ou, à défaut, pastille du thème
 function vignette(ev, classe = "vignette") {
