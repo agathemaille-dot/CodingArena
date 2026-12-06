@@ -107,7 +107,8 @@ function sauver() {
 const SUPABASE_URL = "https://fijrkqncwuarvsqkxmmf.supabase.co";
 const SUPABASE_KEY = "sb_publishable_OrCvfaPIl7sB117jmwp8Pg_EikRQtKw";
 const TABLE_EVENEMENTS = "evenements";
-const COLONNES_BASE = "id, titre, asso, description, date, heure, heure_fin, lieu, quartier, zone, lat, lng, prix, themes, engagement, lien, owner_id";
+const COLONNES_ANCIENNES = "id, titre, asso, description, date, heure, heure_fin, lieu, quartier, zone, lat, lng, prix, themes, engagement, lien, owner_id";
+const COLONNES_BASE = `${COLONNES_ANCIENNES}, causes, missions, publics, cadres`;
 
 // Si la bibliothèque n'a pas pu se charger, le site marche quand même (sans les événements partagés)
 const supabaseClient = (window.supabase && typeof window.supabase.createClient === "function")
@@ -139,9 +140,41 @@ function depuisBase(l) {
       themes: (Array.isArray(l.themes) ? l.themes : []).filter((t) => THEMES.some((x) => x.id === t)),
       type: l.engagement === "regulier" ? "regulier" : "ponctuel",
       zone: l.zone === "mel" ? "mel" : "lille",
+      ...criteresBase(l),
     },
     lien: lienSur(l.lien) ? l.lien : null, source: null,
   };
+}
+
+// Causes, missions, publics, cadres d'un événement de la base : ceux saisis à la publication,
+// sinon déduits automatiquement (causes : des thématiques ; le reste : des mots du titre et de la description)
+const valeursValides = (liste, options) => (Array.isArray(liste) ? liste.filter((v) => options.some((o) => o.id === v && !o.neutre)) : []);
+const MOTS_CLES = {
+  missions: {
+    accueil: /accueil|écoute|permanence|rencontre/, maraude: /maraude|sans-abri|sans abri|sdf/,
+    distribution: /distribution|collecte|banque alimentaire|colis|repas|dons?\b/, devoirs: /devoirs|soutien scolaire|mentorat|tutorat/,
+    ateliers: /atelier|cours|initiation|animation|brunch|cuisine/, stand: /stand|sensibilisation|forum|marché|salon|village/,
+  },
+  publics: {
+    jeunes: /jeune|enfant|ado|étudiant|scolaire/, adultes: /précarit|sans-abri|démuni|exclusion|isolé/,
+    familles: /famille|parents|tout public/, ages: /âgé|senior|ehpad|aîné/, handicap: /handicap|pmr|téléthon/,
+    animaux: /animal|animaux|chien|chat|refuge/, environnement: /déchet|nature|climat|environnement|biodiversité|jardin|arbre/,
+  },
+  cadres: {
+    exterieur: /extérieur|plein air|parc|nettoyage|balade|marche|course|ramassage|jardin/, ecole: /école|collège|lycée|centre social/,
+    sante: /ehpad|hôpital|santé/, evenements: /festival|forum|salon|collecte|soirée|concert|fête|marché|stand|cérémonie|spectacle/,
+  },
+};
+function criteresBase(l) {
+  const texte = `${l.titre || ""} ${l.description || ""}`.toLowerCase();
+  const deduits = (groupe) => Object.entries(MOTS_CLES[groupe]).filter(([, re]) => re.test(texte)).map(([id]) => id);
+  const causes = valeursValides(l.causes, CAUSES);
+  const r = {
+    missions: valeursValides(l.missions, MISSIONS), publics: valeursValides(l.publics, PUBLICS), cadres: valeursValides(l.cadres, CADRES),
+  };
+  ["missions", "publics", "cadres"].forEach((g) => { if (!r[g].length) r[g] = deduits(g); });
+  if (causes.length) r.causes = causes; // sinon causesDe() les déduit des thématiques
+  return r;
 }
 
 // Événement du formulaire -> ligne de la base (id et owner_id sont remplis par la base)
@@ -150,6 +183,7 @@ const versBase = (ev) => ({
   heure: ev.heure || null, heure_fin: ev.heureFin || null,
   lieu: ev.lieu, quartier: ev.quartier, zone: ev.filtres.zone, lat: ev.lat, lng: ev.lng,
   prix: ev.prix, themes: ev.filtres.themes, engagement: ev.filtres.type, lien: ev.lien,
+  causes: ev.filtres.causes, missions: ev.filtres.missions, publics: ev.filtres.publics, cadres: ev.filtres.cadres,
 });
 
 function messageErreurBase(error, action) {
@@ -196,11 +230,11 @@ async function chargerEvenementsBase() {
     base.estAdmin = (u && !u.is_anonymous) ? await verifierAdmin() : false;
     base.adminEmail = base.estAdmin ? (u.email || null) : null;
     try {
-      const { data, error } = await supabaseClient
-        .from(TABLE_EVENEMENTS)
-        .select(COLONNES_BASE)
-        .gte("date", aujourdhuiISO())
-        .order("date", { ascending: true });
+      const lire = (colonnes) => supabaseClient.from(TABLE_EVENEMENTS).select(colonnes)
+        .gte("date", aujourdhuiISO()).order("date", { ascending: true });
+      let { data, error } = await lire(COLONNES_BASE);
+      // Colonnes causes/missions/publics/cadres absentes (supabase.sql pas encore relancé) : anciennes colonnes
+      if (error && error.code === "42703") ({ data, error } = await lire(COLONNES_ANCIENNES));
       if (error) throw error;
       evenementsBase = (data || []).map(depuisBase).filter(Boolean);
     } catch (e) {
@@ -638,7 +672,7 @@ const tousLesEvenements = () => [...EVENEMENTS, ...evenementsBase];
 const trouverEvenement = (id) => tousLesEvenements().find((e) => e.id === id);
 
 // Causes d'un événement : celles de data.js, sinon traduites de ses thématiques (événements de la base)
-const CAUSES_DES_THEMES = { social: ["solidarite", "lien-social"], culture: ["lien-social"], sport: ["sport"], ecologie: ["ecologie"], animaux: ["animaux"], education: ["education"] };
+const CAUSES_DES_THEMES = { social: ["solidarite", "lien-social"], culture: ["sport", "education", "ecologie", "sante"], sport: ["sport"], ecologie: ["ecologie"], animaux: ["animaux"], education: ["education"] };
 const causesDe = (ev) => ev.filtres.causes || [...new Set((ev.filtres.themes || []).flatMap((t) => CAUSES_DES_THEMES[t] || []))];
 // Fréquence d'un événement : 0 = ponctuel, 1 = chaque mois, 2 = chaque semaine
 function frequenceDe(ev) {
@@ -665,20 +699,26 @@ function correspond(ev, f = etat.filtres) {
   const dispos = choixActifs(f.dispos, DISPOS);
   const okDispo = !dispos.length || momentDe(ev).some((m) => dispos.includes(m));
   const okZone = !f.zones?.length || f.zones.includes("mel") || f.zones.includes(ev.filtres.zone);
-  // Envies (une seule suffit) : cause, type de mission, public, cadre
-  const envies = [
-    [choixActifs(f.causes, CAUSES), causesDe(ev)],
+  // Cause : obligatoire (au moins une des causes choisies)
+  const causes = choixActifs(f.causes, CAUSES);
+  const okCause = !causes.length || causesDe(ev).some((c) => causes.includes(c));
+  return okRythme && okDispo && okZone && okCause;
+}
+// Mise en avant : nombre de critères secondaires (mission, public, cadre) en commun.
+// Ils ne retirent aucun événement : ils classent ceux d'un même jour.
+function scoreDe(ev, f = etat.filtres) {
+  return [
     [choixActifs(f.missions, MISSIONS), ev.filtres.missions || []],
     [choixActifs(f.publics, PUBLICS), ev.filtres.publics || []],
     [choixActifs(f.cadres, CADRES), ev.filtres.cadres || []],
-  ].filter(([choix]) => choix.length);
-  const okEnvie = !envies.length || envies.some(([choix, tags]) => tags.some((t) => choix.includes(t)));
-  return okRythme && okDispo && okZone && okEnvie;
+  ].filter(([choix, tags]) => choix.length && tags.some((t) => choix.includes(t))).length;
 }
 const evenementsVisibles = () =>
   tousLesEvenements()
     .filter((e) => e.date >= aujourdhuiISO() && correspond(e))
-    .sort((a, b) => (a.date + (a.heure || "")).localeCompare(b.date + (b.heure || "")));
+    .map((e) => ({ e, score: scoreDe(e) }))
+    .sort((a, b) => a.e.date.localeCompare(b.e.date) || b.score - a.score || (a.e.heure || "").localeCompare(b.e.heure || ""))
+    .map((x) => x.e);
 
 /* =========================================================
    1. QCM D'ACCUEIL
@@ -699,6 +739,13 @@ function basculerChoix(liste, v, options, unique) {
   if (liste.includes(v)) return liste.filter((x) => x !== v);
   const neutre = (id) => options.find((o) => o.id === id)?.neutre;
   return neutre(v) ? [v] : [...liste.filter((x) => !neutre(x)), v];
+}
+// Options d'une question selon les causes choisies (missions, publics, cadres) ; les autres questions ne changent pas
+function optionsQuestion(q, causes) {
+  const choisies = (causes || []).filter((c) => LIENS_CAUSES[c]);
+  if (!["missions", "publics", "cadres"].includes(q.cle) || !choisies.length) return q.options;
+  const permises = new Set(choisies.flatMap((c) => LIENS_CAUSES[c][q.cle]));
+  return q.options.filter((o) => o.neutre || permises.has(o.id));
 }
 // Première question sans réponse (après le prénom), ou -1 si tout est rempli
 const premiereQuestionVide = (filtres) => QUESTIONS.findIndex((q, i) => i > 0 && !(filtres[q.cle] || []).length);
@@ -758,16 +805,19 @@ function afficherQCM() {
       champ.addEventListener("keydown", (e) => { if (e.key === "Enter" && qcm.prenom.trim()) suivant(); });
       setTimeout(() => champ.focus(), 50);
     } else {
+      // Missions, publics, cadres : seulement les options liées aux causes choisies
+      const options = optionsQuestion(q, qcm.filtres.causes);
+      qcm.filtres[q.cle] = qcm.filtres[q.cle].filter((v) => options.some((o) => o.id === v));
       zone.innerHTML = `<div class="${anim}">
         <h2>${q.titre}</h2><p class="aide">${q.aide}</p>
-        <div class="options">${q.options.map((o) => `
+        <div class="options">${options.map((o) => `
           <button type="button" class="option" data-valeur="${o.id}" aria-pressed="${qcm.filtres[q.cle].includes(o.id)}">
             <span class="option-texte">${o.label}${o.detail ? `<small>${o.detail}</small>` : ""}</span>
             <span class="coche"><i data-lucide="check"></i></span>
           </button>`).join("")}
         </div></div>`;
       zone.querySelectorAll(".option").forEach((b) => b.addEventListener("click", () => {
-        qcm.filtres[q.cle] = basculerChoix(qcm.filtres[q.cle], b.dataset.valeur, q.options, q.unique);
+        qcm.filtres[q.cle] = basculerChoix(qcm.filtres[q.cle], b.dataset.valeur, options, q.unique);
         zone.querySelectorAll(".option").forEach((x) => x.setAttribute("aria-pressed", qcm.filtres[q.cle].includes(x.dataset.valeur)));
         majSuivant();
       }));
@@ -849,17 +899,18 @@ const PAGES = {
 };
 let pageActive = "accueil";
 // Barre d'icônes en bas de l'écran sur téléphone (façon appli) : mêmes pages que les onglets du haut
+// Ordre : Carte, Calendrier, S'engager (page d'accueil du site), Profil
 const ONGLETS_APPLI = [
-  { id: "accueil", label: "Accueil", icone: "house" },
-  { id: "calendrier", label: "Calendrier", icone: "calendar-days" },
   { id: "carte", label: "Carte", icone: "map" },
+  { id: "calendrier", label: "Calendrier", icone: "calendar-days" },
+  { id: "accueil", label: "S'engager", icone: "hand-heart" },
   { id: "profil", label: "Profil", icone: "user-round" },
   { id: "organisateur", label: "Asso", icone: "megaphone" },
 ];
 const SECTIONS = [
-  { id: "accueil", label: "Accueil" },
-  { id: "calendrier", label: "Calendrier" },
   { id: "carte", label: "Carte" },
+  { id: "calendrier", label: "Calendrier" },
+  { id: "accueil", label: "S'engager" },
   { id: "profil", label: "Profil" },
 ];
 let siteConstruit = false;
@@ -1618,7 +1669,7 @@ function afficherPied() {
       </div>
       <div class="pied-colonnes">
         <div><strong>Sources</strong><span>Sites officiels des associations et de la Ville de Lille</span></div>
-        <div><strong>Vos données</strong><span>Enregistrées sur cet appareil uniquement</span></div>
+        <div><strong>Vos données</strong><span>${etat.compte ? "Enregistrées dans votre compte" : "Enregistrées sur cet appareil uniquement"}</span></div>
       </div>
       <p class="pied-mention">© 2026 ${APP_NAME} · Lille et métropole</p>
     </div>`;
@@ -1837,7 +1888,7 @@ function afficherOrganisateur() {
   }
 
   const f = FORMULES[etat.abonnement.formule];
-  const b = brouillon || { titre: "", asso: etat.compte.nomAsso || "", date: "", heure: "", heureFin: "", lieu: "", quartier: "", description: "", prix: "0", lien: "", themes: [], type: "ponctuel" };
+  const b = brouillon || { titre: "", asso: etat.compte.nomAsso || "", date: "", heure: "", heureFin: "", lieu: "", quartier: "", description: "", prix: "0", lien: "", causes: [], missions: [], publics: [], cadres: [], type: "ponctuel" };
   const miens = evenementsBase.filter(estAuteur).sort((x, y) => x.date.localeCompare(y.date));
   zone.innerHTML = `<div class="bloc-fort">
     <h2 class="bloc-fort-titre">Publiez<br />un événement.</h2>
@@ -1873,9 +1924,14 @@ function afficherOrganisateur() {
           <label>Lien vers le site officiel<input type="url" name="lien" required value="${echapper(b.lien)}" placeholder="https://…" /></label>
         </div>
         <fieldset>
-          <legend>Thématiques (2 maximum)</legend>
-          <div class="cases">${THEMES.map((t) => `<label class="case"><input type="checkbox" name="themes" value="${t.id}" ${b.themes.includes(t.id) ? "checked" : ""} /> ${t.label}</label>`).join("")}</div>
+          <legend>Causes (2 maximum)</legend>
+          <div class="cases">${CAUSES.map((c) => `<label class="case"><input type="checkbox" name="causes" value="${c.id}" ${b.causes.includes(c.id) ? "checked" : ""} /> ${c.label}</label>`).join("")}</div>
         </fieldset>
+        ${[["missions", "Types de mission", MISSIONS], ["publics", "Publics", PUBLICS], ["cadres", "Cadre", CADRES]].map(([cle, titre, options]) => `
+        <fieldset>
+          <legend>${titre} (facultatif)</legend>
+          <div class="cases">${options.filter((o) => !o.neutre).map((o) => `<label class="case"><input type="checkbox" name="${cle}" value="${o.id}" ${b[cle].includes(o.id) ? "checked" : ""} /> ${o.label}</label>`).join("")}</div>
+        </fieldset>`).join("")}
         <fieldset>
           <legend>Type d'engagement</legend>
           <div class="cases">${TYPES.map((t) => `<label class="case"><input type="radio" name="type" value="${t.id}" ${b.type === t.id ? "checked" : ""} /> ${t.label}</label>`).join("")}</div>
@@ -1900,9 +1956,9 @@ function afficherOrganisateur() {
   const form = $("#form-evenement");
   form.addEventListener("submit", (e) => { e.preventDefault(); verifierEtPublier(form); });
   // Avertissement immédiat si trop de thématiques
-  form.querySelectorAll('input[name="themes"]').forEach((c) => c.addEventListener("change", () => {
-    const n = form.querySelectorAll('input[name="themes"]:checked').length;
-    if (n > 2) toast("2 thématiques maximum, pour que chaque événement reste bien ciblé");
+  form.querySelectorAll('input[name="causes"]').forEach((c) => c.addEventListener("change", () => {
+    const n = form.querySelectorAll('input[name="causes"]:checked').length;
+    if (n > 2) toast("2 causes maximum, pour que chaque événement reste bien ciblé");
   }));
   icones();
 }
@@ -1923,7 +1979,8 @@ function verifierEtPublier(form) {
     titre: (d.get("titre") || "").trim(), asso: (d.get("asso") || "").trim(), date: d.get("date") || "",
     heure: d.get("heure") || "", heureFin: d.get("heureFin") || "", lieu: (d.get("lieu") || "").trim(),
     quartier: d.get("quartier") || "", description: (d.get("description") || "").trim(), prix: d.get("prix") || "0",
-    lien: (d.get("lien") || "").trim(), themes: d.getAll("themes"), type: d.get("type") || "ponctuel",
+    lien: (d.get("lien") || "").trim(), causes: d.getAll("causes"), missions: d.getAll("missions"), publics: d.getAll("publics"), cadres: d.getAll("cadres"),
+    type: d.get("type") || "ponctuel",
   };
   const b = brouillon;
   let url = null;
@@ -1932,7 +1989,7 @@ function verifierEtPublier(form) {
 
   const controles = [
     { ok: b.titre && b.asso && b.lieu && b.quartier && b.description, texte: "Tous les champs obligatoires sont remplis" },
-    { ok: b.themes.length >= 1 && b.themes.length <= 2, texte: b.themes.length > 2 ? `Trop de thématiques (${b.themes.length}) : 2 maximum pour éviter d'apparaître partout` : b.themes.length ? "Thématiques ciblées (2 maximum)" : "Choisissez au moins une thématique" },
+    { ok: b.causes.length >= 1 && b.causes.length <= 2, texte: b.causes.length > 2 ? `Trop de causes (${b.causes.length}) : 2 maximum pour éviter d'apparaître partout` : b.causes.length ? "Causes ciblées (2 maximum)" : "Choisissez au moins une cause" },
     { ok: b.date && b.date >= aujourdhuiISO(), texte: b.date ? (b.date >= aujourdhuiISO() ? `Date à venir : ${formaterDate(b.date)}` : "La date est déjà passée") : "Indiquez une date" },
     { ok: !b.heure || !b.heureFin || b.heureFin > b.heure, texte: "Horaires cohérents" },
     { ok: !!url, texte: url ? `Lien officiel valide (${url.hostname.replace(/^www\./, "")})` : "Le lien doit commencer par https://" },
@@ -1963,7 +2020,10 @@ function verifierEtPublier(form) {
       id: `ajout-${Date.now()}`, ajoute: true,
       titre: b.titre, asso: b.asso, description: b.description, date: b.date, heure: b.heure || null, heureFin: b.heureFin || null,
       lieu: b.lieu, quartier: q.nom, lat: q.lat + decalage(), lng: q.lng + decalage(), prix: prix || 0,
-      filtres: { themes: b.themes, type: b.type, zone: q.zone }, lien: url.href, source: null,
+      filtres: {
+        themes: [...new Set(b.causes.map((c) => THEME_DE_CAUSE[c]))].slice(0, 2), type: b.type, zone: q.zone,
+        causes: b.causes, missions: b.missions, publics: b.publics, cadres: b.cadres,
+      }, lien: url.href, source: null,
     };
     (async () => {
       bouton.disabled = true;

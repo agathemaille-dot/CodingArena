@@ -93,6 +93,23 @@ const CADRES = [
   { id: "indifferent", label: "Peu importe", neutre: true },
 ];
 
+// Questionnaire : missions, publics et cadres PROPOSÉS selon les causes choisies
+// (les réponses « Sans préférence » / « Peu importe » restent toujours proposées).
+// Le profil, lui, affiche toutes les options. Sert aussi à la mise en avant des événements.
+const LIENS_CAUSES = {
+  solidarite: { missions: ["accueil", "maraude", "distribution", "ateliers", "stand"], publics: ["adultes", "familles", "jeunes", "ages"], cadres: ["exterieur", "ecole", "evenements"] },
+  alimentaire: { missions: ["accueil", "maraude", "distribution", "ateliers", "stand"], publics: ["adultes", "familles"], cadres: ["exterieur", "ecole", "evenements"] },
+  ecologie: { missions: ["ateliers", "stand"], publics: ["environnement", "jeunes", "familles"], cadres: ["exterieur", "ecole", "evenements"] },
+  animaux: { missions: ["accueil", "stand", "ateliers"], publics: ["animaux"], cadres: ["exterieur", "evenements"] },
+  education: { missions: ["devoirs", "ateliers"], publics: ["jeunes", "familles"], cadres: ["ecole", "evenements"] },
+  sport: { missions: ["ateliers", "stand"], publics: ["jeunes", "familles", "handicap"], cadres: ["exterieur", "evenements"] },
+  sante: { missions: ["accueil", "ateliers", "stand"], publics: ["handicap", "ages"], cadres: ["sante", "evenements"] },
+  "lien-social": { missions: ["accueil", "ateliers", "stand", "maraude"], publics: ["ages", "familles", "jeunes", "adultes", "handicap"], cadres: ["sante", "ecole", "evenements", "exterieur"] },
+};
+
+// Thématique (couleur et icône sur la carte) déduite de la 1re cause d'un événement publié
+const THEME_DE_CAUSE = { solidarite: "social", alimentaire: "social", "lien-social": "social", sante: "social", ecologie: "ecologie", animaux: "animaux", education: "education", sport: "sport" };
+
 // zone : "lille" pour Lille intra-muros, "mel" pour le reste de la métropole
 const QUARTIERS = [
   { nom: "Vieux-Lille", lat: 50.6409, lng: 3.0626, zone: "lille" },

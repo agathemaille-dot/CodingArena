@@ -105,6 +105,22 @@ alter table public.evenements add constraint evt_engagement check (engagement in
 alter table public.evenements drop constraint if exists evt_lien;
 alter table public.evenements add constraint evt_lien check (lien ~* '^https?://[^\s]+$' and char_length(lien) <= 200);
 
+-- Critères du questionnaire (saisis à la publication ; vides pour les anciens
+-- événements : le site les déduit alors automatiquement)
+alter table public.evenements add column if not exists causes text[] not null default '{}';
+alter table public.evenements add column if not exists missions text[] not null default '{}';
+alter table public.evenements add column if not exists publics text[] not null default '{}';
+alter table public.evenements add column if not exists cadres text[] not null default '{}';
+
+alter table public.evenements drop constraint if exists evt_criteres;
+alter table public.evenements add constraint evt_criteres check (
+  cardinality(causes) <= 2
+  and causes <@ array['solidarite', 'alimentaire', 'ecologie', 'animaux', 'education', 'sport', 'sante', 'lien-social']::text[]
+  and missions <@ array['accueil', 'maraude', 'distribution', 'devoirs', 'ateliers', 'stand']::text[]
+  and publics <@ array['jeunes', 'adultes', 'familles', 'ages', 'handicap', 'animaux', 'environnement']::text[]
+  and cadres <@ array['exterieur', 'ecole', 'sante', 'evenements']::text[]
+);
+
 -- Pas de doublon : même titre le même jour
 drop index if exists public.evenements_sans_doublon;
 create unique index evenements_sans_doublon on public.evenements (lower(titre), date);
@@ -270,5 +286,5 @@ select tablename, policyname, cmd from pg_policies where tablename in ('evenemen
 --    b) Remplacer l'e-mail ci-dessous, retirer les "--" et lancer
 --       uniquement ces deux lignes :
 -- ------------------------------------------------------------
--- insert into public.admins (user_id)
---   select id from auth.users where email = 'admin@exemple.fr' on conflict do nothing;
+insert into public.admins (user_id)
+  select id from auth.users where email = 'martin.dewavrin@2027.icam.fr' on conflict do nothing;
