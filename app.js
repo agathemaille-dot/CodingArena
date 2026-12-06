@@ -571,6 +571,8 @@ function allerA(page) {
   // En arrivant sur Profil, « Mes filtres » est toujours replié
   if (page === "profil") {
     filtresOuverts = parametresOuverts = false;
+    favorisOuverts = true;
+    const fav = $("#profil-favoris-repli"); if (fav) fav.open = true;
     document.querySelectorAll("#profil-filtres-repli, #profil-parametres-repli").forEach((d) => (d.open = false));
   }
   const visibles = new Set(PAGES[page]);
@@ -1247,6 +1249,7 @@ function reduirePhoto(fichier) {
 // Filtres du profil repliés par défaut ; un clic sur « Mes filtres » les ouvre ou les referme
 let filtresOuverts = false;
 let parametresOuverts = false; // « Paramètres » replié de la même façon
+let favorisOuverts = true;      // « Mes favoris » ouvert au départ, repliable avec le triangle
 function afficherProfil() {
   const p = etat.profil;
   const favoris = etat.favoris.map(trouverEvenement).filter(Boolean)
@@ -1260,8 +1263,12 @@ function afficherProfil() {
         <p class="sous-titre">${nbAVenir()}</p></div>
     </div>
 
-    <section class="carte-blanche">
-      <h2>Mes favoris</h2>
+    <details class="carte-blanche filtres-repli" id="profil-favoris-repli"${favorisOuverts ? " open" : ""}>
+      <summary>
+        <span class="titre-avec-info"><h2>Mes favoris</h2><button type="button" class="favoris-info" id="favoris-info" aria-label="Comment ajouter un favori" aria-expanded="false" aria-controls="favoris-aide"><i data-lucide="info"></i></button></span>
+        <span class="filtres-triangle" aria-hidden="true"></span>
+      </summary>
+      <p class="sous-titre favoris-aide" id="favoris-aide" hidden>Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>
       ${favoris.length ? favoris.map((ev) => `
         <div class="favori-ligne">
           <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
@@ -1269,8 +1276,8 @@ function afficherProfil() {
             <span class="evenement-asso">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })} · ${echapper(ev.asso)}${ev.date < aujourdhuiISO() ? " · passé" : ""}</span>
           </button>
           <button type="button" class="retirer" data-retirer="${ev.id}" aria-label="Retirer des favoris"><i data-lucide="heart" fill="currentColor"></i></button>
-        </div>`).join("") : `<p class="sous-titre">Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>`}
-    </section>
+        </div>`).join("") : ""}
+    </details>
 
     <h2 class="profil-reglages">Réglages</h2>
     <details class="carte-blanche filtres-repli" id="profil-filtres-repli"${filtresOuverts ? " open" : ""}>
@@ -1335,6 +1342,15 @@ function afficherProfil() {
   $("#relancer-qcm").addEventListener("click", () => ouvrirQCM(true));
   $("#profil-filtres-repli").addEventListener("toggle", (e) => (filtresOuverts = e.currentTarget.open));
   $("#profil-parametres-repli").addEventListener("toggle", (e) => (parametresOuverts = e.currentTarget.open));
+  $("#profil-favoris-repli").addEventListener("toggle", (e) => (favorisOuverts = e.currentTarget.open));
+  // Le « i » affiche ou cache l'aide sous le titre (sans replier le bloc)
+  $("#favoris-info").addEventListener("click", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const aide = $("#favoris-aide");
+    aide.hidden = !aide.hidden;
+    e.currentTarget.setAttribute("aria-expanded", String(!aide.hidden));
+    if (!aide.hidden) $("#profil-favoris-repli").open = true;
+  });
   const champPrenom = $("#param-prenom");
   champPrenom.addEventListener("change", () => {
     const v = champPrenom.value.trim().slice(0, 30);

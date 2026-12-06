@@ -955,3 +955,13 @@ button.heros-pastille:active { transform: scale(.97); }
 
 /* Profil : titre « Réglages » au-dessus de Mes filtres, Paramètres et Administration */
 .profil-reglages { margin: 18px 0 2px; font-family: var(--titres); font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; color: var(--accent); }
+
+/* Profil : « i » entouré à côté de « Mes favoris », aide affichée en dessous */
+.titre-avec-info { display: flex; align-items: center; gap: 6px; }
+.favoris-info {
+  width: 30px; height: 30px; border: 0; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; background: transparent; color: var(--accent); opacity: .7; cursor: pointer;
+}
+.favoris-info svg.lucide { width: 20px; height: 20px; }
+.favoris-info:hover, .favoris-info[aria-expanded="true"], .favoris-info:focus-visible { opacity: 1; background: rgba(74, 42, 20, .08); }
+.favoris-aide { margin: 0 0 10px; }
