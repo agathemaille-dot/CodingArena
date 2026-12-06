@@ -1265,10 +1265,9 @@ function afficherProfil() {
 
     <details class="carte-blanche filtres-repli" id="profil-favoris-repli"${favorisOuverts ? " open" : ""}>
       <summary>
-        <span class="titre-avec-info"><h2>Mes favoris</h2><button type="button" class="favoris-info" id="favoris-info" aria-label="Comment ajouter un favori" aria-expanded="${!favoris.length}" aria-controls="favoris-aide"><i data-lucide="info"></i></button></span>
+        <h2>Mes favoris</h2>
         <span class="filtres-triangle" aria-hidden="true"></span>
       </summary>
-      <p class="sous-titre favoris-aide" id="favoris-aide"${favoris.length ? " hidden" : ""}>Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>
       ${favoris.length ? favoris.map((ev) => `
         <div class="favori-ligne">
           <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
@@ -1276,7 +1275,7 @@ function afficherProfil() {
             <span class="evenement-asso">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })} · ${echapper(ev.asso)}${ev.date < aujourdhuiISO() ? " · passé" : ""}</span>
           </button>
           <button type="button" class="retirer" data-retirer="${ev.id}" aria-label="Retirer des favoris"><i data-lucide="heart" fill="currentColor"></i></button>
-        </div>`).join("") : ""}
+        </div>`).join("") : `<p class="sous-titre favoris-aide">Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>`}
     </details>
 
     <h2 class="profil-reglages">Réglages</h2>
@@ -1343,14 +1342,6 @@ function afficherProfil() {
   $("#profil-filtres-repli").addEventListener("toggle", (e) => (filtresOuverts = e.currentTarget.open));
   $("#profil-parametres-repli").addEventListener("toggle", (e) => (parametresOuverts = e.currentTarget.open));
   $("#profil-favoris-repli").addEventListener("toggle", (e) => (favorisOuverts = e.currentTarget.open));
-  // Le « i » affiche ou cache l'aide sous le titre (sans replier le bloc)
-  $("#favoris-info").addEventListener("click", (e) => {
-    e.preventDefault(); e.stopPropagation();
-    const aide = $("#favoris-aide");
-    aide.hidden = !aide.hidden;
-    e.currentTarget.setAttribute("aria-expanded", String(!aide.hidden));
-    if (!aide.hidden) $("#profil-favoris-repli").open = true;
-  });
   const champPrenom = $("#param-prenom");
   champPrenom.addEventListener("change", () => {
     const v = champPrenom.value.trim().slice(0, 30);
