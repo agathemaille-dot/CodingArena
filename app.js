@@ -573,7 +573,10 @@ function allerA(page) {
   basculerMenu(false);
   pageActive = page;
   // En arrivant sur Profil, « Mes filtres » est toujours replié
-  if (page === "profil") { filtresOuverts = false; const repli = $("#profil-filtres-repli"); if (repli) repli.open = false; }
+  if (page === "profil") {
+    filtresOuverts = parametresOuverts = false;
+    document.querySelectorAll("#profil-filtres-repli, #profil-parametres-repli").forEach((d) => (d.open = false));
+  }
   const visibles = new Set(PAGES[page]);
   Object.values(PAGES).flat().forEach((id) => (document.getElementById(id).hidden = !visibles.has(id)));
   document.querySelectorAll(".entete [data-aller], .barre-appli [data-aller]").forEach((a) => {
@@ -1240,6 +1243,7 @@ function afficherPied() {
 const nbAVenir = () => { const n = evenementsVisibles().length; return `${n} événement${n > 1 ? "s" : ""} à venir pour vous`; };
 // Filtres du profil repliés par défaut ; un clic sur « Mes filtres » les ouvre ou les referme
 let filtresOuverts = false;
+let parametresOuverts = false; // « Paramètres » replié de la même façon
 function afficherProfil() {
   const p = etat.profil;
   const favoris = etat.favoris.map(trouverEvenement).filter(Boolean)
@@ -1274,7 +1278,8 @@ function afficherProfil() {
     </section>
 
     <section class="carte-blanche">
-      <h2>Paramètres</h2>
+      <details class="filtres-repli" id="profil-parametres-repli"${parametresOuverts ? " open" : ""}>
+      <summary><h2>Paramètres</h2><span class="filtres-triangle" aria-hidden="true"></span></summary>
       <div class="parametre"><label for="param-prenom">Prénom</label><input type="text" id="param-prenom" maxlength="30" value="${echapper(p.prenom)}" /></div>
       <div class="parametre"><label for="param-rappels">Afficher les événements passés dans mes favoris</label><input type="checkbox" class="interrupteur" id="param-rappels" ${p.rappels ? "checked" : ""} /></div>
       <div class="parametre"><span>Compte</span><span class="sous-titre" style="margin:0">Enregistré sur cet appareil uniquement</span></div>
@@ -1287,6 +1292,7 @@ function afficherProfil() {
           </div>
         </div>` : `
         <div class="ligne-actions"><button type="button" class="bouton bouton-secondaire" id="deconnexion">Se déconnecter</button></div>`}
+      </details>
     </section>
 
     <section class="carte-blanche">
@@ -1316,6 +1322,7 @@ function afficherProfil() {
   });
   $("#relancer-qcm").addEventListener("click", () => ouvrirQCM(true));
   $("#profil-filtres-repli").addEventListener("toggle", (e) => (filtresOuverts = e.currentTarget.open));
+  $("#profil-parametres-repli").addEventListener("toggle", (e) => (parametresOuverts = e.currentTarget.open));
   const champPrenom = $("#param-prenom");
   champPrenom.addEventListener("change", () => {
     const v = champPrenom.value.trim().slice(0, 30);
