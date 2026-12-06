@@ -4,6 +4,7 @@
    - Puis une seule page qu'on fait défiler, avec les onglets en haut :
      accueil, Calendrier, Carte (Leaflet), chiffres, à la une, espace association, Profil
    - Espace organisateur (abonnement simulé, ajout d'événement, vérification)
+   - Comptes Supabase (e-mail + mot de passe) : particulier (facultatif) ou association
    Les données de départ sont dans data.js (EVENEMENTS, THEMES, TYPES, réponses du questionnaire, QUARTIERS).
    ========================================================= */
 
@@ -57,6 +58,7 @@ const ETAT_VIDE = {
   filtres: { causes: [], rythmes: [], dispos: [], zones: [], missions: [], publics: [], cadres: [] },
   favoris: [],
   abonnement: null,          // { formule: "mois" | "an", depuis: "2026-12-05" }
+  compte: null,              // { type: "particulier" | "association", email, nomAsso, identifiant } si connecté
   evenementsAjoutes: [],
   menuReplie: false,
 };
@@ -83,8 +85,13 @@ function charger() {
   catch { return structuredClone(ETAT_VIDE); }
 }
 let etat = charger();
-function sauver() {
+function sauverLocal() {
   try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch { /* stockage refusé : le site marche quand même */ }
+}
+// Enregistre sur l'appareil et, si un compte est connecté, dans la base (table `profils`)
+function sauver() {
+  sauverLocal();
+  planifierSync();
 }
 
 /* =========================================================
@@ -94,7 +101,7 @@ function sauver() {
    - La clé "publishable" est faite pour être publique : la sécurité
      repose sur les règles d'accès (RLS) de supabase.sql.
      Ne JAMAIS mettre ici la clé secrète (sb_secret_...).
-   - Auteur : chaque navigateur qui publie reçoit un compte anonyme ;
+   - Auteur : le compte association qui publie ;
      seul ce compte (ou un administrateur) peut supprimer l'événement.
    ========================================================= */
 const SUPABASE_URL = "https://fijrkqncwuarvsqkxmmf.supabase.co";
@@ -151,7 +158,7 @@ function messageErreurBase(error, action) {
   if (code === "23505") return "Un événement portant ce titre existe déjà ce jour-là.";
   if (code === "23514") return "Événement refusé par la base : un champ ne respecte pas les règles (thématiques, lien, date, longueur).";
   if (code === "42501") return action === "publier"
-    ? "Publication refusée : date passée ou trop d'événements publiés en 24 h."
+    ? "Publication refusée : compte non association ou sans abonnement, date passée, ou trop d'événements publiés en 24 h."
     : "Action refusée : vous n'avez pas les droits.";
   if (texte.includes("anonymous")) return "La connexion anonyme est désactivée dans Supabase (Authentication).";
   if (texte.includes("fetch") || texte.includes("network")) return "Connexion à la base impossible. Vérifiez votre connexion internet.";
@@ -210,12 +217,8 @@ async function chargerEvenementsBase() {
 async function publierDansBase(ev) {
   if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
   try {
-    let u = await lireSessionUtilisateur();
-    if (!u) {
-      const { data, error } = await supabaseClient.auth.signInAnonymously();
-      if (error) { console.error("Erreur connexion anonyme :", error); return { erreur: messageErreurBase(error, "publier") }; }
-      u = data.user;
-    }
+    const u = await lireSessionUtilisateur();
+    if (!u || u.is_anonymous || !estAssociation()) return { erreur: "Connectez-vous avec un compte association pour publier." };
     base.utilisateurId = u.id;
     const { data, error } = await supabaseClient
       .from(TABLE_EVENEMENTS)
@@ -267,22 +270,367 @@ async function supprimerEvenementBase(ev, bouton) {
   afficherOrganisateur(); rafraichirTout(); icones();
 }
 
-// Connexion administrateur (compte e-mail déclaré dans la table `admins`)
-async function connexionAdmin(email, motDePasse) {
+/* =========================================================
+   COMPTES (Supabase Auth : e-mail + mot de passe, sans e-mail de confirmation)
+   - Particulier : compte facultatif, pour retrouver ses filtres et favoris sur un autre appareil
+   - Association : compte obligatoire, numéro RNA ou SIRET (vérification simulée),
+     abonnement simulé obligatoire pour publier (contrôlé aussi par la base, voir supabase.sql)
+   - Table `profils` : une ligne par compte (type, nom, abonnement, filtres, favoris)
+   - Administrateur : un compte normal déclaré dans la table `admins`
+   ========================================================= */
+const TABLE_PROFILS = "profils";
+const COLONNES_PROFIL = "type, prenom, nom_asso, identifiant_asso, abonnement_formule, abonnement_depuis, filtres, favoris, rappels";
+const estAssociation = () => etat.compte?.type === "association";
+const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MDP_MIN = 8;
+
+// Numéro RNA (W + 9 caractères) ou SIRET (14 chiffres, clé de Luhn)
+const normaliserIdentifiant = (v) => String(v || "").toUpperCase().replace(/[\s.\-]/g, "");
+function luhn(chiffres) {
+  let somme = 0;
+  [...chiffres].reverse().forEach((c, i) => { let n = Number(c); if (i % 2) { n *= 2; if (n > 9) n -= 9; } somme += n; });
+  return somme % 10 === 0;
+}
+function typeIdentifiant(id) {
+  if (/^W[0-9A-Z]{9}$/.test(id)) return "RNA";
+  if (/^\d{14}$/.test(id) && luhn(id)) return "SIRET";
+  return null;
+}
+
+// État du site -> ligne de la table `profils` (la photo reste sur l'appareil)
+function versProfil() {
+  return {
+    type: etat.compte.type,
+    prenom: String(etat.profil.prenom || "").slice(0, 80),
+    nom_asso: etat.compte.nomAsso || null,
+    identifiant_asso: etat.compte.identifiant || null,
+    abonnement_formule: etat.abonnement?.formule || null,
+    abonnement_depuis: etat.abonnement?.depuis || null,
+    filtres: etat.filtres,
+    favoris: etat.favoris.slice(0, 300),
+    rappels: !!etat.profil.rappels,
+    updated_at: new Date().toISOString(),
+  };
+}
+// Ligne de la table `profils` -> état du site (valeurs contrôlées)
+function appliquerProfil(p, email) {
+  etat.compte = {
+    type: p.type === "association" ? "association" : "particulier", email: email || "",
+    nomAsso: String(p.nom_asso || ""), identifiant: String(p.identifiant_asso || ""),
+  };
+  etat.connecte = true;
+  etat.profil.prenom = String(p.prenom || p.nom_asso || etat.profil.prenom || "").slice(0, 80);
+  etat.profil.rappels = p.rappels !== false;
+  const f = p.filtres && typeof p.filtres === "object" ? p.filtres : {};
+  etat.filtres = structuredClone(ETAT_VIDE.filtres);
+  Object.keys(etat.filtres).forEach((k) => { if (Array.isArray(f[k])) etat.filtres[k] = f[k].map(String).slice(0, 20); });
+  etat.favoris = Array.isArray(p.favoris) ? p.favoris.map(String) : [];
+  etat.abonnement = ["mois", "an"].includes(p.abonnement_formule)
+    ? { formule: p.abonnement_formule, depuis: RE_DATE.test(String(p.abonnement_depuis || "")) ? p.abonnement_depuis : aujourdhuiISO() }
+    : null;
+  sauverLocal();
+}
+
+// Synchronisation : chaque sauver() envoie le profil à la base (regroupé sur 0,6 s)
+let minuteurSync = null;
+function planifierSync() {
+  if (!etat.compte || !supabaseClient) return;
+  clearTimeout(minuteurSync);
+  minuteurSync = setTimeout(async () => {
+    const r = await enregistrerProfil();
+    if (r.erreur) toast(r.erreur);
+  }, 600);
+}
+async function enregistrerProfil() {
+  clearTimeout(minuteurSync);
+  if (!etat.compte || !supabaseClient) return { erreur: "Aucun compte connecté." };
+  try {
+    const u = await lireSessionUtilisateur();
+    if (!u || u.is_anonymous) return { erreur: "Session expirée : reconnectez-vous depuis votre profil." };
+    const { error } = await supabaseClient.from(TABLE_PROFILS).upsert({ user_id: u.id, ...versProfil() });
+    if (error) { console.error("Erreur enregistrement profil :", error); return { erreur: "Profil non enregistré dans votre compte." }; }
+    return { ok: true };
+  } catch (e) {
+    console.error("Erreur enregistrement profil :", e);
+    return { erreur: "Connexion à la base impossible." };
+  }
+}
+
+function messageErreurAuth(error) {
+  const t = String((error && error.message) || "").toLowerCase();
+  if (t.includes("already registered") || t.includes("already exists")) return "Un compte existe déjà avec cet e-mail : connectez-vous.";
+  if (t.includes("invalid login")) return "E-mail ou mot de passe incorrect.";
+  if (t.includes("not confirmed")) return "Compte en attente de confirmation par e-mail (désactiver « Confirm email » dans Supabase).";
+  if (t.includes("password")) return `Mot de passe refusé : ${MDP_MIN} caractères minimum.`;
+  if (t.includes("email")) return "Adresse e-mail refusée.";
+  if (t.includes("rate limit") || t.includes("too many")) return "Trop de tentatives : réessayez dans quelques minutes.";
+  if (t.includes("fetch") || t.includes("network")) return "Connexion à la base impossible. Vérifiez votre connexion internet.";
+  return "Opération impossible pour le moment.";
+}
+
+// Crée le compte puis sa ligne dans `profils`. compte = { type, nomAsso, identifiant }
+async function creerCompte(email, motDePasse, compte) {
   if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
   try {
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: motDePasse });
-    if (error) { console.error("Erreur connexion admin :", error); return { erreur: "E-mail ou mot de passe incorrect." }; }
-    base.utilisateurId = data.user.id;
-    base.estAdmin = await verifierAdmin();
-    if (!base.estAdmin) { await deconnexionAdmin(); return { erreur: "Ce compte n'est pas déclaré comme administrateur." }; }
-    base.adminEmail = data.user.email || email;
+    if (await lireSessionUtilisateur()) await supabaseClient.auth.signOut(); // ancienne session (anonyme ou autre compte)
+    const { data, error } = await supabaseClient.auth.signUp({ email, password: motDePasse });
+    if (error) { console.error("Erreur création compte :", error); return { erreur: messageErreurAuth(error) }; }
+    if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) return { erreur: "Un compte existe déjà avec cet e-mail : connectez-vous." };
+    if (!data.session) return { erreur: "Compte créé mais en attente de confirmation par e-mail : désactivez « Confirm email » dans Supabase." };
+    etat.compte = { type: compte.type, email: data.user.email || email, nomAsso: compte.nomAsso || "", identifiant: compte.identifiant || "" };
+    etat.connecte = true;
+    base.utilisateurId = data.user.id; base.estAdmin = false; base.adminEmail = null;
+    const r = await enregistrerProfil();
+    if (r.erreur) { etat.compte = null; await deconnexionCompte(); return { erreur: "Compte créé, mais profil non enregistré : la table profils existe-t-elle (supabase.sql, étape 9) ?" }; }
+    sauverLocal();
     return { ok: true };
-  } catch { return { erreur: "Connexion à la base impossible." }; }
+  } catch (e) {
+    console.error("Erreur création compte :", e);
+    return { erreur: "Connexion à la base impossible." };
+  }
 }
-async function deconnexionAdmin() {
+
+// Connexion à un compte existant : son profil (filtres, favoris, abonnement) remplace celui de l'appareil
+async function connexionCompte(email, motDePasse) {
+  if (!supabaseClient) return { erreur: "La base de données n'a pas pu être chargée." };
+  try {
+    const actuel = await lireSessionUtilisateur();
+    if (actuel && actuel.is_anonymous) await supabaseClient.auth.signOut();
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: motDePasse });
+    if (error) { console.error("Erreur connexion :", error); return { erreur: messageErreurAuth(error) }; }
+    const u = data.user;
+    base.utilisateurId = u.id;
+    const { data: p, error: e2 } = await supabaseClient.from(TABLE_PROFILS).select(COLONNES_PROFIL).eq("user_id", u.id).maybeSingle();
+    if (e2) { console.error("Erreur lecture profil :", e2); await deconnexionCompte(); return { erreur: "Profil illisible : la table profils existe-t-elle (supabase.sql, étape 9) ?" }; }
+    if (p) appliquerProfil(p, u.email);
+    else {
+      // Compte sans profil (ex. administrateur créé dans Supabase) : profil particulier
+      etat.compte = { type: "particulier", email: u.email || email, nomAsso: "", identifiant: "" };
+      etat.connecte = true;
+      if (!etat.profil.prenom) etat.profil.prenom = (u.email || email).split("@")[0].slice(0, 30);
+      await enregistrerProfil();
+      sauverLocal();
+    }
+    base.estAdmin = await verifierAdmin();
+    base.adminEmail = base.estAdmin ? (u.email || email) : null;
+    return { ok: true };
+  } catch (e) {
+    console.error("Erreur connexion :", e);
+    return { erreur: "Connexion à la base impossible." };
+  }
+}
+
+async function deconnexionCompte() {
+  clearTimeout(minuteurSync);
   if (supabaseClient) { try { await supabaseClient.auth.signOut(); } catch { /* sans effet */ } }
   base.utilisateurId = null; base.estAdmin = false; base.adminEmail = null;
+}
+
+// Au démarrage : relit le profil du compte (il a pu changer sur un autre appareil)
+async function restaurerCompte() {
+  if (!supabaseClient || !etat.compte) return;
+  const u = await lireSessionUtilisateur();
+  if (!u || u.is_anonymous) {
+    etat.compte = null; sauverLocal();
+    toast("Session expirée : reconnectez-vous depuis votre profil.");
+    if (siteConstruit) { afficherProfil(); afficherOrganisateur(); majAccesAsso(); icones(); }
+    return;
+  }
+  try {
+    const { data: p, error } = await supabaseClient.from(TABLE_PROFILS).select(COLONNES_PROFIL).eq("user_id", u.id).maybeSingle();
+    if (error) { console.error("Erreur lecture profil :", error); return; }
+    if (!p) return;
+    appliquerProfil(p, u.email);
+    if (siteConstruit && $("#onboarding").hidden) { rafraichirTout(); afficherOrganisateur(); majAccesAsso(); icones(); }
+  } catch (e) { console.error("Erreur lecture profil :", e); }
+}
+
+// Espace association visible seulement pour les comptes association
+function majAccesAsso() {
+  const asso = estAssociation();
+  document.querySelectorAll('[data-aller="organisateur"]').forEach((a) => (a.hidden = !asso));
+  document.querySelector(".barre-appli")?.classList.toggle("sans-asso", !asso);
+  if (!asso && pageActive === "organisateur") allerA("profil");
+}
+
+// Ligne « Compte » des paramètres du profil
+function ligneCompte() {
+  if (etat.compte) {
+    return `<div class="parametre"><span>Compte ${estAssociation() ? "association" : "particulier"}</span><span class="sous-titre" style="margin:0">${echapper(etat.compte.email)}</span></div>`;
+  }
+  return `<div class="parametre"><span>Compte</span><span class="sous-titre" style="margin:0">Aucun : profil enregistré sur cet appareil uniquement</span></div>
+    <div class="ligne-actions compte-actions">
+      <button type="button" class="bouton bouton-principal" data-ecran="compte">Créer un compte</button>
+      <button type="button" class="bouton bouton-secondaire" data-ecran="connexion">Se connecter</button>
+      <button type="button" class="bouton bouton-secondaire" data-ecran="asso">Compte association</button>
+    </div>`;
+}
+
+/* ---------- Écrans de compte (dans la boîte du questionnaire) ----------
+   type : Particulier ou Association · asso : inscription association
+   compte : inscription particulier (facultative) · connexion : compte existant */
+const TYPES_COMPTE = [
+  { id: "particulier", label: "Un particulier", detail: "Je cherche des événements associatifs près de chez moi. Compte facultatif." },
+  { id: "association", label: "Une association", detail: "Je publie les événements de mon association (abonnement)." },
+];
+const TEXTES_ECRANS = {
+  type: { compteur: "Bienvenue", titre: "Vous êtes…", aide: "Ce choix adapte le site à votre usage." },
+  asso: { compteur: "Compte association", titre: "Créer le compte de votre association", aide: "Il donne accès à l'abonnement et à la publication d'événements." },
+  compte: { compteur: "Votre compte", titre: "Retrouver vos réglages partout\u00a0?", aide: "Avec un compte, vos filtres et vos favoris vous suivent sur tous vos appareils. C'est facultatif." },
+  connexion: { compteur: "Connexion", titre: "Se connecter", aide: "Avec l'e-mail et le mot de passe de votre compte." },
+};
+
+// Ouvre un écran de compte depuis le site (profil)
+function ouvrirEcranCompte(ecran) {
+  qcm = { etape: -1, prenom: etat.profil.prenom, filtres: structuredClone(etat.filtres), ecran, type: null, proposerCompte: false, depuisSite: true };
+  sens = 1;
+  $("#app").hidden = true;
+  $("#onboarding").hidden = false;
+  afficherQCM();
+}
+function allerEcran(ecran, direction = 1) { sens = direction; qcm.ecran = ecran; afficherQCM(); }
+
+function afficherEcranCompte() {
+  const e = qcm.ecran;
+  const t = TEXTES_ECRANS[e];
+  const zone = $("#qcm-contenu");
+  const anim = sens > 0 ? "glisse-avant" : "glisse-arriere";
+  $("#onboarding").classList.remove("est-accueil");
+  $("#qcm-compteur").textContent = t.compteur;
+  $("#qcm-barre").style.width = e === "compte" ? "100%" : "0%";
+  $("#qcm-precedent").style.visibility = "visible";
+  $("#qcm-precedent").textContent = e === "compte" ? (qcm.depuisSite ? "Annuler" : "Continuer sans compte") : (qcm.depuisSite ? "Annuler" : "Retour");
+  $("#qcm-suivant").disabled = false;
+
+  if (e === "type") {
+    zone.innerHTML = `<div class="${anim}">
+      <h2>${t.titre}</h2><p class="aide">${t.aide}</p>
+      <div class="options">${TYPES_COMPTE.map((o) => `
+        <button type="button" class="option" data-type="${o.id}" aria-pressed="${qcm.type === o.id}">
+          <span class="option-texte">${o.label}<small>${o.detail}</small></span>
+          <span class="coche"><i data-lucide="check"></i></span>
+        </button>`).join("")}
+      </div>
+      <p class="compte-deja">Déjà un compte&nbsp;? <button type="button" class="lien-retour" id="aller-connexion">Se connecter</button></p>
+    </div>`;
+    zone.querySelectorAll("[data-type]").forEach((b) => b.addEventListener("click", () => {
+      qcm.type = b.dataset.type;
+      zone.querySelectorAll("[data-type]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.type === qcm.type));
+      $("#qcm-suivant").disabled = false;
+    }));
+    $("#aller-connexion").addEventListener("click", () => allerEcran("connexion"));
+    $("#qcm-suivant").textContent = "Suivant";
+    $("#qcm-suivant").disabled = !qcm.type;
+  } else {
+    const asso = e === "asso", connexion = e === "connexion";
+    zone.innerHTML = `<div class="${anim}">
+      <h2>${t.titre}</h2><p class="aide">${t.aide}</p>
+      <form id="form-compte" class="formulaire" novalidate>
+        ${asso ? `
+        <label>Nom de l'association<input name="nom" maxlength="80" autocomplete="organization" required /></label>
+        <label>Numéro RNA ou SIRET<input name="identifiant" maxlength="20" placeholder="W595012345 ou 14 chiffres" required /></label>` : ""}
+        <label>E-mail<input type="email" name="email" maxlength="120" autocomplete="${connexion ? "username" : "email"}" required /></label>
+        <label>Mot de passe${connexion ? "" : ` (${MDP_MIN} caractères minimum)`}<input type="password" name="mdp" autocomplete="${connexion ? "current-password" : "new-password"}" required /></label>
+        <div id="compte-verification"></div>
+        <p id="compte-erreur" class="message-erreur" hidden></p>
+        <button type="submit" hidden></button>
+      </form>
+      ${asso ? `<p class="compte-note"><span class="badge-demo">Démonstration : vérification du numéro simulée</span></p>` : ""}
+      ${connexion ? "" : `<p class="compte-deja">Déjà un compte&nbsp;? <button type="button" class="lien-retour" id="aller-connexion">Se connecter</button></p>`}
+    </div>`;
+    $("#form-compte").addEventListener("submit", (ev) => { ev.preventDefault(); validerEcranCompte(); });
+    $("#aller-connexion")?.addEventListener("click", () => allerEcran("connexion"));
+    $("#qcm-suivant").textContent = connexion ? "Se connecter" : asso ? "Créer le compte" : "Créer mon compte";
+    setTimeout(() => zone.querySelector("input")?.focus(), 50);
+  }
+  icones();
+}
+
+function retourEcranCompte() {
+  const e = qcm.ecran;
+  if (qcm.depuisSite) { $("#onboarding").hidden = true; ouvrirSite(); allerA("profil"); return; }
+  if (e === "type") { sens = -1; qcm.ecran = null; qcm.etape = -1; afficherQCM(); return; }
+  if (e === "compte") { terminerOnboarding("accueil", "Filtres enregistrés sur cet appareil"); return; }
+  allerEcran("type", -1); // asso, connexion
+}
+
+// Ferme le questionnaire et affiche le site sur la page voulue
+function terminerOnboarding(page, message) {
+  $("#onboarding").hidden = true;
+  ouvrirSite();
+  if (page && page !== "accueil") allerA(page);
+  if (message) toast(message);
+  chargerEvenementsBase(); // droits (auteur, administrateur) à jour
+}
+
+async function validerEcranCompte() {
+  const e = qcm.ecran;
+  if (e === "type") {
+    if (!qcm.type) return;
+    if (qcm.type === "association") return allerEcran("asso");
+    // Particulier : le questionnaire, puis la proposition de compte
+    sens = 1; qcm.ecran = null; qcm.etape = 0; qcm.proposerCompte = true; afficherQCM();
+    return;
+  }
+  const form = $("#form-compte");
+  if (!form) return;
+  const d = new FormData(form);
+  const email = String(d.get("email") || "").trim().toLowerCase();
+  const mdp = String(d.get("mdp") || "");
+  const erreur = $("#compte-erreur");
+  const montrerErreur = (texte) => { if (document.contains(erreur)) { erreur.textContent = texte; erreur.hidden = false; } };
+  erreur.hidden = true;
+  const bouton = $("#qcm-suivant");
+  const texteBouton = bouton.textContent;
+  const occupe = (oui, texte) => {
+    bouton.disabled = oui; $("#qcm-precedent").disabled = oui;
+    bouton.innerHTML = oui ? `<i data-lucide="loader-circle" class="tourne"></i> ${texte}` : texteBouton;
+    icones();
+  };
+
+  let compte = null;
+  if (e === "asso") {
+    const nom = String(d.get("nom") || "").trim();
+    const identifiant = normaliserIdentifiant(d.get("identifiant"));
+    const genre = typeIdentifiant(identifiant);
+    if (nom.length < 2) return montrerErreur("Indiquez le nom de l'association.");
+    if (!genre) return montrerErreur("Numéro invalide : RNA = W suivi de 9 caractères, SIRET = 14 chiffres.");
+    compte = { type: "association", nomAsso: nom.slice(0, 80), identifiant };
+  }
+  if (!RE_EMAIL.test(email)) return montrerErreur("Adresse e-mail invalide.");
+  if (e !== "connexion" && mdp.length < MDP_MIN) return montrerErreur(`Mot de passe trop court : ${MDP_MIN} caractères minimum.`);
+  if (e === "connexion" && !mdp) return montrerErreur("Saisissez votre mot de passe.");
+
+  if (e === "asso") {
+    // Vérification simulée du numéro (aucun appel à un vrai registre)
+    occupe(true, "Vérification…");
+    const zoneVerif = $("#compte-verification");
+    const genre = typeIdentifiant(compte.identifiant);
+    zoneVerif.innerHTML = `<div class="verification"><strong><i data-lucide="loader-circle" class="tourne"></i> Vérification du numéro ${genre}…</strong></div>`;
+    icones();
+    await new Promise((r) => setTimeout(r, 1100));
+    if (!document.contains(zoneVerif)) return;
+    zoneVerif.innerHTML = `<div class="verification">
+      <strong class="ok">Association vérifiée (simulation)</strong>
+      <ul>
+        <li class="ok"><i data-lucide="circle-check"></i> Format du numéro ${genre} valide</li>
+        <li class="ok"><i data-lucide="circle-check"></i> ${genre === "RNA" ? "Inscrite au Répertoire national des associations" : "Établissement actif au répertoire SIRENE"} (simulé)</li>
+      </ul></div>`;
+    icones();
+    etat.profil.prenom = compte.nomAsso;
+    etat.filtres = structuredClone(ETAT_VIDE.filtres); // une association voit tous les événements
+  }
+
+  occupe(true, e === "connexion" ? "Connexion…" : "Création du compte…");
+  const r = e === "connexion" ? await connexionCompte(email, mdp)
+    : await creerCompte(email, mdp, compte || { type: "particulier" });
+  if (r.erreur) { occupe(false); montrerErreur(r.erreur); return; }
+
+  if (e === "asso") return terminerOnboarding("organisateur", "Compte association créé");
+  if (e === "compte") return terminerOnboarding(qcm.depuisSite ? "profil" : "accueil", "Compte créé : filtres et favoris enregistrés");
+  // Connexion : un particulier dont le questionnaire est incomplet le termine
+  if (!estAssociation() && premiereQuestionVide(etat.filtres) > 0) { ouvrirQCM(true, premiereQuestionVide(etat.filtres)); toast("Connecté"); return; }
+  terminerOnboarding(estAssociation() ? "organisateur" : "accueil", "Connecté");
 }
 
 // Événements de data.js + événements publiés dans la base
@@ -336,7 +684,7 @@ const evenementsVisibles = () =>
    1. QCM D'ACCUEIL
    ========================================================= */
 const QUESTIONS = [
-  { cle: "prenom", titre: "Votre prénom", aide: "Il reste sur cet appareil : pas de compte, pas de mot de passe." },
+  { cle: "prenom", titre: "Votre prénom", aide: "Vous pourrez créer un compte à la fin, pour retrouver vos réglages sur un autre appareil." },
   { cle: "causes", titre: "Quelle(s) cause(s) vous tiennent le plus à cœur ?", aide: "Choisissez-en une ou plusieurs.", options: CAUSES },
   { cle: "rythmes", titre: "À quel rythme souhaitez-vous vous engager ?", aide: "Un seul choix.", options: RYTHMES, unique: true },
   { cle: "dispos", titre: "Quelles sont vos disponibilités ?", aide: "Choisissez-en une ou plusieurs.", options: DISPOS },
@@ -359,7 +707,7 @@ let sens = 1; // 1 = on avance, -1 = on recule (pour le sens de l'animation)
 
 // Première visite : écran de bienvenue (étape -1). Depuis le profil : directement la 1re question (ou l'étape « depart »).
 function ouvrirQCM(depuisProfil = false, depart = 0) {
-  qcm = { etape: depuisProfil ? depart : -1, prenom: etat.profil.prenom, filtres: structuredClone(etat.filtres) };
+  qcm = { etape: depuisProfil ? depart : -1, prenom: etat.profil.prenom, filtres: structuredClone(etat.filtres), ecran: null, type: null, proposerCompte: false, depuisSite: false };
   sens = 1;
   $("#app").hidden = true;
   $("#onboarding").hidden = false;
@@ -367,13 +715,15 @@ function ouvrirQCM(depuisProfil = false, depart = 0) {
 }
 
 function afficherQCM() {
+  $("#qcm-precedent").disabled = false;
+  if (qcm.ecran) return afficherEcranCompte(); // écrans « type de compte », inscription, connexion
   const total = QUESTIONS.length;
   const n = qcm.etape;
   const accueil = n === -1;
   $("#onboarding").classList.toggle("est-accueil", accueil);
   $("#qcm-compteur").textContent = accueil ? "" : `${n + 1} sur ${QUESTIONS.length}`;
   $("#qcm-barre").style.width = `${(Math.max(n, 0) / (total - 1)) * 100}%`;
-  $("#qcm-precedent").style.visibility = n <= 0 ? "hidden" : "visible";
+  $("#qcm-precedent").style.visibility = n < 0 || (n === 0 && !qcm.proposerCompte) ? "hidden" : "visible";
   $("#qcm-precedent").textContent = "Précédent";
   const zone = $("#qcm-contenu");
   const anim = sens > 0 ? "glisse-avant" : "glisse-arriere";
@@ -438,6 +788,9 @@ function majSuivant() {
   $("#qcm-suivant").disabled = !etapeValide();
 }
 function suivant() {
+  if (qcm.ecran) return validerEcranCompte();
+  // Après l'écran de bienvenue : choix Particulier / Association
+  if (qcm.etape === -1 && !etat.compte) { sens = 1; qcm.ecran = "type"; afficherQCM(); return; }
   if (!etapeValide()) return;
   if (qcm.etape < QUESTIONS.length - 1) { sens = 1; qcm.etape++; afficherQCM(); return; }
   // Validation finale
@@ -445,12 +798,18 @@ function suivant() {
   etat.profil.prenom = qcm.prenom.trim().slice(0, 30);
   etat.filtres = qcm.filtres;
   sauver();
+  // Particulier à sa première visite : proposer un compte (facultatif)
+  if (qcm.proposerCompte && !etat.compte) { sens = 1; qcm.ecran = "compte"; afficherQCM(); return; }
   $("#onboarding").hidden = true;
   ouvrirSite();
   toast("Filtres enregistrés");
 }
 $("#qcm-suivant").addEventListener("click", suivant);
-$("#qcm-precedent").addEventListener("click", () => { if (qcm.etape > 0) { sens = -1; qcm.etape--; afficherQCM(); } });
+$("#qcm-precedent").addEventListener("click", () => {
+  if (qcm.ecran) return retourEcranCompte();
+  if (qcm.etape > 0) { sens = -1; qcm.etape--; afficherQCM(); }
+  else if (qcm.etape === 0 && qcm.proposerCompte) { sens = -1; qcm.ecran = "type"; afficherQCM(); }
+});
 
 // Cases à cocher des filtres (réutilisées dans le récapitulatif et le profil)
 const NOMS_FILTRES = { causes: "Causes", rythmes: "Rythme", dispos: "Disponibilités", zones: "Zone", missions: "Types de mission", publics: "Publics", cadres: "Cadre" };
@@ -604,6 +963,7 @@ function ouvrirSite() {
 // Affiche une page (et masque les autres), puis remonte en haut
 function allerA(page) {
   if (!PAGES[page]) return;
+  if (page === "organisateur" && !estAssociation()) page = "profil";
   basculerMenu(false);
   pageActive = page;
   // En arrivant sur Profil, tous les blocs sont repliés (triangle vers le bas)
@@ -619,6 +979,7 @@ function allerA(page) {
     if (actif) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   afficherPied();
+  majAccesAsso();
   window.scrollTo({ top: 0, behavior: "instant" });
   // La carte doit recalculer sa taille quand elle redevient visible
   if (page === "carte" && carte) setTimeout(() => carte.invalidateSize(), 50);
@@ -868,10 +1229,13 @@ function afficherCarte(recadrer = true) {
   if (!carte) {
     carte = L.map("carte", { zoomControl: false, attributionControl: true }).setView([50.6292, 3.0573], 13);
     L.control.zoom({ position: "topright" }).addTo(carte);
-    // Fond OpenStreetMap (gratuit, sans clé), adouci en CSS pour un rendu sobre
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    // Fond Esri World Street Map (sans clé), adouci en CSS pour un rendu sobre.
+    // Quand le site est ouvert en double-cliquant sur index.html (file://), le navigateur n'envoie
+    // pas de Referer : tile.openstreetmap.org répond 403 et CARTO affiche « API key required ».
+    // Si le site est un jour hébergé en https, on peut revenir aux tuiles OpenStreetMap.
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      attribution: 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, OpenStreetMap contributors',
     }).addTo(carte);
     calqueMarqueurs = L.layerGroup().addTo(carte);
     carte.on("click", () => fermerApercu());
@@ -1337,10 +1701,10 @@ function afficherProfil() {
         </div>
       </div>
       <div class="parametre"><label for="param-rappels">Afficher les événements passés dans mes favoris</label><input type="checkbox" class="interrupteur" id="param-rappels" ${p.rappels ? "checked" : ""} /></div>
-      <div class="parametre"><span>Compte</span><span class="sous-titre" style="margin:0">Enregistré sur cet appareil uniquement</span></div>
+      ${ligneCompte()}
       ${confirmerDeconnexion ? `
         <div class="confirmation">
-          <p style="margin:0 0 10px;font-weight:600">Se déconnecter efface votre profil, vos filtres et vos favoris sur cet appareil. Les événements publiés restent en ligne.</p>
+          <p style="margin:0 0 10px;font-weight:600">${etat.compte ? "Se déconnecter efface vos données de cet appareil ; elles restent dans votre compte." : "Se déconnecter efface votre profil, vos filtres et vos favoris sur cet appareil."} Les événements publiés restent en ligne.</p>
           <div class="ligne-actions" style="margin:0">
             <button type="button" class="bouton bouton-secondaire" id="annuler-deco">Annuler</button>
             <button type="button" class="bouton bouton-principal" id="confirmer-deco">Oui, me déconnecter</button>
@@ -1350,21 +1714,10 @@ function afficherProfil() {
       </details>
     </section>
 
-    <section class="carte-blanche">
+    ${base.estAdmin ? `<section class="carte-blanche">
       <h2>Administration</h2>
-      ${base.estAdmin ? `
-        <p class="sous-titre" style="margin:0 0 10px">Connecté en administrateur (${echapper(base.adminEmail || "")}). Ouvrez la fiche d'un événement publié pour le supprimer.</p>
-        <div class="ligne-actions" style="margin:0"><button type="button" class="bouton bouton-secondaire" id="quitter-admin">Quitter le mode administrateur</button></div>` : `
-        <details>
-          <summary class="sous-titre" style="cursor:pointer">Réservé à l'équipe du site</summary>
-          <form id="form-admin" class="formulaire" novalidate style="margin-top:10px">
-            <label>E-mail<input type="email" name="email" autocomplete="username" required /></label>
-            <label>Mot de passe<input type="password" name="mdp" autocomplete="current-password" required /></label>
-            <p id="admin-erreur" style="color:#B3261E;margin:0" hidden></p>
-            <button type="submit" class="bouton bouton-secondaire">Connexion administrateur</button>
-          </form>
-        </details>`}
-    </section>`;
+      <p class="sous-titre" style="margin:0">Compte administrateur (${echapper(base.adminEmail || "")}). Ouvrez la fiche d'un événement publié pour le supprimer.</p>
+    </section>` : ""}`;
 
   // Favoris passés masqués si le paramètre est décoché
   if (!p.rappels) $("#profil-contenu").querySelectorAll(".favori-ligne").forEach((l) => { if (l.textContent.includes("· passé")) l.hidden = true; });
@@ -1411,31 +1764,11 @@ function afficherProfil() {
   $("#deconnexion")?.addEventListener("click", () => { confirmerDeconnexion = true; afficherProfil(); });
   $("#annuler-deco")?.addEventListener("click", () => { confirmerDeconnexion = false; afficherProfil(); });
   $("#confirmer-deco")?.addEventListener("click", seDeconnecter);
-  $("#form-admin")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const d = new FormData(form);
-    const email = String(d.get("email") || "").trim(), mdp = String(d.get("mdp") || "");
-    const erreur = $("#admin-erreur");
-    if (!email || !mdp) { erreur.textContent = "Saisissez l'e-mail et le mot de passe."; erreur.hidden = false; return; }
-    const bouton = form.querySelector('button[type="submit"]');
-    bouton.disabled = true;
-    const r = await connexionAdmin(email, mdp);
-    if (r.erreur) {
-      if (document.contains(erreur)) { erreur.textContent = r.erreur; erreur.hidden = false; bouton.disabled = false; }
-      return;
-    }
-    toast("Mode administrateur activé");
-    afficherProfil(); rafraichirTout(); icones();
-  });
-  $("#quitter-admin")?.addEventListener("click", async () => {
-    await deconnexionAdmin();
-    toast("Mode administrateur désactivé");
-    afficherProfil(); rafraichirTout(); icones();
-  });
   icones();
 }
 $("#profil-contenu").addEventListener("click", (e) => {
+  const ec = e.target.closest("[data-ecran]");
+  if (ec) return ouvrirEcranCompte(ec.dataset.ecran);
   const o = e.target.closest("[data-ouvrir]");
   if (o) return ouvrirFiche(o.dataset.ouvrir);
   const r = e.target.closest("[data-retirer]");
@@ -1443,7 +1776,8 @@ $("#profil-contenu").addEventListener("click", (e) => {
 });
 
 function seDeconnecter() {
-  // Réinitialise la session de démo
+  // Réinitialise la session de démo (et ferme la session du compte)
+  deconnexionCompte();
   try { localStorage.removeItem(CLE); } catch {}
   const replie = etat.menuReplie;
   etat = structuredClone(ETAT_VIDE);
@@ -1465,6 +1799,7 @@ let brouillon = null; // formulaire en cours (garde les valeurs pendant la véri
 
 function afficherOrganisateur() {
   const zone = $("#organisateur-contenu");
+  if (!estAssociation()) { zone.innerHTML = ""; return; } // réservé aux comptes association
   if (!etat.abonnement) {
     zone.innerHTML = `<div class="bloc-fort">
       <h2 class="bloc-fort-titre">Faites connaître<br />vos actions.</h2>
@@ -1487,9 +1822,12 @@ function afficherOrganisateur() {
       b.disabled = true;
       b.innerHTML = `<i data-lucide="loader-circle" class="tourne"></i> Paiement simulé en cours…`;
       icones();
-      setTimeout(() => {
+      setTimeout(async () => {
+        // L'abonnement est enregistré dans le compte : la base l'exige pour publier
         etat.abonnement = { formule: formuleChoisie, depuis: aujourdhuiISO() };
-        sauver();
+        const r = await enregistrerProfil();
+        if (r.erreur) { etat.abonnement = null; toast(r.erreur); afficherOrganisateur(); return; }
+        sauverLocal();
         toast("Abonnement activé (démonstration)");
         afficherOrganisateur();
       }, 1200);
@@ -1499,7 +1837,7 @@ function afficherOrganisateur() {
   }
 
   const f = FORMULES[etat.abonnement.formule];
-  const b = brouillon || { titre: "", asso: "", date: "", heure: "", heureFin: "", lieu: "", quartier: "", description: "", prix: "0", lien: "", themes: [], type: "ponctuel" };
+  const b = brouillon || { titre: "", asso: etat.compte.nomAsso || "", date: "", heure: "", heureFin: "", lieu: "", quartier: "", description: "", prix: "0", lien: "", themes: [], type: "ponctuel" };
   const miens = evenementsBase.filter(estAuteur).sort((x, y) => x.date.localeCompare(y.date));
   zone.innerHTML = `<div class="bloc-fort">
     <h2 class="bloc-fort-titre">Publiez<br />un événement.</h2>
@@ -1512,7 +1850,7 @@ function afficherOrganisateur() {
       <h2>Ajouter un événement</h2>
       <form id="form-evenement" class="formulaire" novalidate>
         <label>Titre de l'événement<input name="titre" required maxlength="80" value="${echapper(b.titre)}" placeholder="Ex. Collecte de jouets de Noël" /></label>
-        <label>Nom de l'association<input name="asso" required maxlength="80" value="${echapper(b.asso)}" /></label>
+        <label>Nom de l'association<input name="asso" required maxlength="80" value="${echapper(b.asso)}" ${etat.compte.nomAsso ? "readonly" : ""} /></label>
         <div class="deux">
           <label>Date<input type="date" name="date" required min="${aujourdhuiISO()}" value="${echapper(b.date)}" /></label>
           <div class="deux">
@@ -1653,7 +1991,8 @@ function verifierEtPublier(form) {
 /* =========================================================
    DÉMARRAGE
    ========================================================= */
-if (etat.connecte && premiereQuestionVide(etat.filtres) > 0) ouvrirQCM(true, premiereQuestionVide(etat.filtres));
+if (etat.connecte && !estAssociation() && premiereQuestionVide(etat.filtres) > 0) ouvrirQCM(true, premiereQuestionVide(etat.filtres));
 else if (etat.connecte) ouvrirSite();
 else ouvrirQCM();
 chargerEvenementsBase(); // les événements publiés arrivent dès que la base répond
+restaurerCompte();       // profil du compte (filtres, favoris, abonnement) relu dans la base

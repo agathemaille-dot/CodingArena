@@ -1,8 +1,9 @@
 -- ============================================================
 --  LilleAsso : configuration de la base Supabase
 --  À coller dans Supabase > SQL Editor > New query, puis "Run".
---  Le script peut être relancé sans risque (il est idempotent),
---  SAUF l'étape 2 qui vide la table : lisez-la avant.
+--  Le script peut être relancé sans risque (il est idempotent).
+--  L'étape 2 (vider la table) est désactivée : la table contient
+--  maintenant les vrais événements.
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -13,12 +14,11 @@
 drop table if exists public.events;
 
 -- ------------------------------------------------------------
--- 2. Vider `evenements`
---    Aucune publication n'a jamais réussi : les lignes éventuelles
---    sont des tests ou des faux événements. Supprimez cette ligne
---    si vous voulez garder le contenu actuel.
+-- 2. (Désactivé) Vider `evenements`
+--    Utilisé au premier lancement pour retirer les tests. Ne pas
+--    réactiver : cela effacerait les vrais événements.
 -- ------------------------------------------------------------
-delete from public.evenements;
+-- delete from public.evenements;
 
 -- ------------------------------------------------------------
 -- 3. Colonnes : identifiant automatique, auteur, date de création
@@ -142,9 +142,80 @@ revoke all on function public.est_admin() from public;
 grant execute on function public.est_admin() to anon, authenticated;
 
 -- ------------------------------------------------------------
+-- 5 bis. Comptes : une ligne `profils` par compte (e-mail + mot de passe)
+--    - type : particulier ou association
+--    - association : nom + numéro RNA (W + 9 caractères) ou SIRET (14 chiffres)
+--    - abonnement simulé (obligatoire pour publier, voir étape 6)
+--    - filtres et favoris, pour les retrouver sur un autre appareil
+--    Réglage Supabase : Authentication > Sign In / Providers > Email,
+--    « Confirm email » désactivé (aucun e-mail envoyé).
+-- ------------------------------------------------------------
+create table if not exists public.profils (
+  user_id uuid primary key default auth.uid() references auth.users (id) on delete cascade,
+  type text not null,
+  prenom text not null default '',
+  nom_asso text,
+  identifiant_asso text,
+  abonnement_formule text,
+  abonnement_depuis date,
+  filtres jsonb not null default '{}'::jsonb,
+  favoris text[] not null default '{}',
+  rappels boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profils drop constraint if exists profil_type;
+alter table public.profils add constraint profil_type check (type in ('particulier', 'association'));
+
+alter table public.profils drop constraint if exists profil_textes;
+alter table public.profils add constraint profil_textes check (
+  char_length(prenom) <= 80
+  and (nom_asso is null or char_length(nom_asso) between 2 and 80)
+  and (identifiant_asso is null or identifiant_asso ~ '^(W[0-9A-Z]{9}|[0-9]{14})$')
+);
+
+-- Une association a forcément un nom et un numéro ; seul un compte association a un abonnement
+alter table public.profils drop constraint if exists profil_association;
+alter table public.profils add constraint profil_association check (
+  (type <> 'association' or (nom_asso is not null and identifiant_asso is not null))
+  and (abonnement_formule is null or (type = 'association' and abonnement_formule in ('mois', 'an') and abonnement_depuis is not null))
+);
+
+-- Taille limitée (anti-abus)
+alter table public.profils drop constraint if exists profil_tailles;
+alter table public.profils add constraint profil_tailles check (
+  jsonb_typeof(filtres) = 'object' and octet_length(filtres::text) <= 4000
+  and cardinality(favoris) <= 300
+);
+
+alter table public.profils enable row level security;
+grant select, insert, update on public.profils to authenticated;
+
+-- Chacun ne voit et ne modifie que SON profil ; pas de profil pour un compte anonyme
+drop policy if exists "Lecture de son profil" on public.profils;
+create policy "Lecture de son profil"
+  on public.profils for select
+  to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "Creation de son profil" on public.profils;
+create policy "Creation de son profil"
+  on public.profils for insert
+  to authenticated
+  with check (user_id = auth.uid() and coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false);
+
+drop policy if exists "Modification de son profil" on public.profils;
+create policy "Modification de son profil"
+  on public.profils for update
+  to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+-- ------------------------------------------------------------
 -- 6. Règles d'accès (RLS)
 --    - tout le monde peut LIRE
---    - un utilisateur connecté (anonyme compris) peut AJOUTER,
+--    - un compte ASSOCIATION ABONNÉ peut AJOUTER,
 --      à son nom, une date future, 20 événements max par 24 h
 --    - l'AUTEUR ou un ADMINISTRATEUR peut SUPPRIMER
 --    - personne ne peut MODIFIER depuis le site
@@ -158,11 +229,18 @@ create policy "Lecture publique"
   using (true);
 
 drop policy if exists "Ajout par un utilisateur connecte" on public.evenements;
-create policy "Ajout par un utilisateur connecte"
+drop policy if exists "Ajout par une association abonnee" on public.evenements;
+create policy "Ajout par une association abonnee"
   on public.evenements for insert
   to authenticated
   with check (
     owner_id = auth.uid()
+    and exists (
+      select 1 from public.profils p
+      where p.user_id = auth.uid()
+        and p.type = 'association'
+        and p.abonnement_formule is not null
+    )
     and date >= to_char(now() at time zone 'Europe/Paris', 'YYYY-MM-DD')
     and (
       select count(*) from public.evenements e
@@ -179,14 +257,15 @@ create policy "Suppression par l'auteur ou un admin"
   using (owner_id = auth.uid() or public.est_admin());
 
 -- ------------------------------------------------------------
--- 7. Vérification : doit afficher 4 règles
---    (3 sur evenements, 1 sur admins)
+-- 7. Vérification : doit afficher 7 règles
+--    (3 sur evenements, 1 sur admins, 3 sur profils)
 -- ------------------------------------------------------------
-select tablename, policyname, cmd from pg_policies where tablename in ('evenements', 'admins');
+select tablename, policyname, cmd from pg_policies where tablename in ('evenements', 'admins', 'profils') order by tablename;
 
 -- ------------------------------------------------------------
 -- 8. Déclarer l'administrateur (À FAIRE APRÈS avoir créé le compte)
---    a) Authentication > Users > Add user > Create new user :
+--    a) Créer le compte depuis le site (Profil > Paramètres > Créer un compte),
+--       ou Authentication > Users > Add user > Create new user :
 --       e-mail + mot de passe, cocher "Auto Confirm User".
 --    b) Remplacer l'e-mail ci-dessous, retirer les "--" et lancer
 --       uniquement ces deux lignes :

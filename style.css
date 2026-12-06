@@ -964,3 +964,17 @@ button.heros-pastille:active { transform: scale(.97); }
 @media (min-width: 1701px) {
   .carte { zoom: calc(1 / var(--zoom-ecran, 1)); height: calc(min(640px, calc(100vh - var(--entete) - 140px)) * var(--zoom-ecran, 1)); }
 }
+
+/* =========================================================
+   COMPTES : choix Particulier / Association, inscription, connexion
+   ========================================================= */
+/* L'Espace association est masqué pour les particuliers (attribut hidden posé par app.js) */
+[data-aller="organisateur"][hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .barre-appli.sans-asso { grid-template-columns: repeat(4, 1fr); }
+}
+.compte-deja { margin: 18px 0 0; color: var(--texte-doux); display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.compte-deja .lien-retour { margin: 0; font-size: inherit; cursor: pointer; }
+.compte-note { margin: 14px 0 0; }
+#form-compte .verification { margin-top: 4px; }
+.compte-actions { flex-wrap: wrap; gap: 8px; margin-top: 10px; }
