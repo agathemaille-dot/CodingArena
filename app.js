@@ -1004,7 +1004,7 @@ function ouvrirSite() {
   afficherOrganisateur();
   afficherProfil();
   afficherPied();
-  allerA("accueil");
+  allerA("carte"); // on arrive directement sur la carte
   if (!MOINS_ANIMATIONS) requestAnimationFrame(parallaxe);
   icones();
 }
