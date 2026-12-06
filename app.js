@@ -4,7 +4,7 @@
    - Puis une seule page qu'on fait défiler, avec les onglets en haut :
      accueil, Calendrier, Carte (Leaflet), chiffres, à la une, espace association, Profil
    - Espace organisateur (abonnement simulé, ajout d'événement, vérification)
-   Les données de départ sont dans data.js (EVENEMENTS, THEMES, TYPES, BUDGETS, ZONES, QUARTIERS).
+   Les données de départ sont dans data.js (EVENEMENTS, THEMES, TYPES, réponses du questionnaire, QUARTIERS).
    ========================================================= */
 
 document.querySelectorAll("[data-app-name]").forEach((el) => (el.textContent = APP_NAME));
@@ -50,25 +50,34 @@ window.addEventListener("resize", () => { ajusterGrandEcran(); if (carte) carte.
 
 // ---------- Stockage sur l'appareil (localStorage) ----------
 const CLE = "localisasso";
-// Disponibilités : jours de la semaine ou week-end (samedi, dimanche)
-const DISPOS = [
-  { id: "semaine", label: "En semaine", icone: "briefcase", couleur: "#2E7DB5", detail: "Du lundi au vendredi" },
-  { id: "weekend", label: "Le week-end", icone: "sun", couleur: "#B7791F", detail: "Samedi et dimanche" },
-];
 const estWeekend = (iso) => [0, 6].includes(dateDe(iso).getDay());
 const ETAT_VIDE = {
   connecte: false,
   profil: { prenom: "", rappels: true },
-  filtres: { themes: [], types: [], dispos: [], budgets: [], zones: [] },
+  filtres: { causes: [], rythmes: [], dispos: [], zones: [], missions: [], publics: [], cadres: [] },
   favoris: [],
   abonnement: null,          // { formule: "mois" | "an", depuis: "2026-12-05" }
   evenementsAjoutes: [],
   menuReplie: false,
 };
+// Filtres enregistrés avec l'ancien questionnaire (thématiques, type, budget…) -> nouveau questionnaire.
+// Ce qui ne se traduit pas reste vide : le questionnaire reposera ces questions.
+function convertirAnciensFiltres(f) {
+  if (!f || f.causes) return f; // déjà au nouveau format
+  const causes = { social: ["solidarite", "alimentaire", "lien-social"], culture: ["lien-social"], sport: ["sport"], ecologie: ["ecologie"], animaux: ["animaux"], education: ["education"] };
+  const types = f.types || [], zones = f.zones || [];
+  return {
+    causes: [...new Set((f.themes || []).flatMap((t) => causes[t] || []))],
+    rythmes: types.includes("regulier") ? ["mois"] : types.includes("ponctuel") ? ["decouverte"] : [],
+    dispos: (f.dispos || []).flatMap((d) => (d === "semaine" ? ["semaine-jour", "semaine-soir"] : d === "weekend" ? ["weekend"] : [])),
+    zones: zones.includes("mel") ? ["mel"] : zones.includes("lille") ? ["lille"] : [],
+    missions: [], publics: [], cadres: [],
+  };
+}
 function charger() {
   try {
     const e = { ...structuredClone(ETAT_VIDE), ...JSON.parse(localStorage.getItem(CLE) || "{}") };
-    e.filtres = { ...structuredClone(ETAT_VIDE.filtres), ...e.filtres }; // filtres ajoutés depuis (ex. disponibilités)
+    e.filtres = { ...structuredClone(ETAT_VIDE.filtres), ...convertirAnciensFiltres(e.filtres) };
     return e;
   }
   catch { return structuredClone(ETAT_VIDE); }
@@ -280,15 +289,43 @@ async function deconnexionAdmin() {
 const tousLesEvenements = () => [...EVENEMENTS, ...evenementsBase];
 const trouverEvenement = (id) => tousLesEvenements().find((e) => e.id === id);
 
-// Un événement correspond-il aux filtres ? (une catégorie sans case cochée ne filtre pas)
+// Causes d'un événement : celles de data.js, sinon traduites de ses thématiques (événements de la base)
+const CAUSES_DES_THEMES = { social: ["solidarite", "lien-social"], culture: ["lien-social"], sport: ["sport"], ecologie: ["ecologie"], animaux: ["animaux"], education: ["education"] };
+const causesDe = (ev) => ev.filtres.causes || [...new Set((ev.filtres.themes || []).flatMap((t) => CAUSES_DES_THEMES[t] || []))];
+// Fréquence d'un événement : 0 = ponctuel, 1 = chaque mois, 2 = chaque semaine
+function frequenceDe(ev) {
+  if (ev.filtres.type !== "regulier") return 0;
+  const texte = `${ev.recurrence || ""} ${ev.description || ""}`.toLowerCase();
+  if (/du mois|par mois|chaque mois/.test(texte)) return 1;
+  if (/chaque (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|semaine)|par semaine/.test(texte)) return 2;
+  return 1;
+}
+// Moment d'un événement : week-end, ou en semaine en journée / en soirée (à partir de 18 h)
+function momentDe(ev) {
+  if (estWeekend(ev.date)) return ["weekend"];
+  if (!ev.heure) return ["semaine-jour", "semaine-soir"]; // heure inconnue : on ne l'exclut pas
+  return [ev.heure >= "18:00" ? "semaine-soir" : "semaine-jour"];
+}
+// Une réponse « pas de préférence » (Flexible, Sans préférence, Peu importe) : la question ne filtre pas
+const choixActifs = (liste = [], options) => (liste.some((id) => options.find((o) => o.id === id)?.neutre) ? [] : liste);
+
+// Un événement correspond-il aux réponses ? (une question sans réponse ne filtre pas)
 function correspond(ev, f = etat.filtres) {
-  const okTheme = !f.themes.length || ev.filtres.themes.some((t) => f.themes.includes(t));
-  const okType = !f.types.length || f.types.includes(ev.filtres.type);
-  // prix non communiqué : l'événement n'est pas exclu
-  const okBudget = !f.budgets.length || ev.prix == null || f.budgets.includes(ev.prix ? "payant" : "gratuit");
-  const okZone = !f.zones.length || f.zones.includes("mel") || f.zones.includes(ev.filtres.zone);
-  const okDispo = !f.dispos?.length || f.dispos.includes(estWeekend(ev.date) ? "weekend" : "semaine");
-  return okTheme && okType && okBudget && okZone && okDispo;
+  // Contraintes pratiques (toutes doivent être respectées) : rythme, disponibilités, zone
+  const rythme = RYTHMES.find((r) => r.id === f.rythmes?.[0]);
+  const okRythme = !rythme || frequenceDe(ev) <= rythme.niveau; // dispo chaque semaine : les événements ponctuels et mensuels aussi
+  const dispos = choixActifs(f.dispos, DISPOS);
+  const okDispo = !dispos.length || momentDe(ev).some((m) => dispos.includes(m));
+  const okZone = !f.zones?.length || f.zones.includes("mel") || f.zones.includes(ev.filtres.zone);
+  // Envies (une seule suffit) : cause, type de mission, public, cadre
+  const envies = [
+    [choixActifs(f.causes, CAUSES), causesDe(ev)],
+    [choixActifs(f.missions, MISSIONS), ev.filtres.missions || []],
+    [choixActifs(f.publics, PUBLICS), ev.filtres.publics || []],
+    [choixActifs(f.cadres, CADRES), ev.filtres.cadres || []],
+  ].filter(([choix]) => choix.length);
+  const okEnvie = !envies.length || envies.some(([choix, tags]) => tags.some((t) => choix.includes(t)));
+  return okRythme && okDispo && okZone && okEnvie;
 }
 const evenementsVisibles = () =>
   tousLesEvenements()
@@ -300,18 +337,29 @@ const evenementsVisibles = () =>
    ========================================================= */
 const QUESTIONS = [
   { cle: "prenom", titre: "Votre prénom", aide: "Il reste sur cet appareil : pas de compte, pas de mot de passe." },
-  { cle: "themes", titre: "Quelles thématiques vous attirent ?", aide: "Choisissez-en une ou plusieurs.", options: THEMES },
-  { cle: "types", titre: "Quel type d'engagement ?", aide: "Une fois de temps en temps, ou chaque semaine ?", options: TYPES },
-  { cle: "dispos", titre: "Quand êtes-vous disponible ?", aide: "En semaine, le week-end, ou les deux.", options: DISPOS },
-  { cle: "budgets", titre: "Quel budget ?", aide: "Beaucoup d'événements sont gratuits.", options: BUDGETS },
-  { cle: "zones", titre: "Où voulez-vous participer ?", aide: "Toute la MEL inclut Lille.", options: ZONES },
+  { cle: "causes", titre: "Quelle(s) cause(s) vous tiennent le plus à cœur ?", aide: "Choisissez-en une ou plusieurs.", options: CAUSES },
+  { cle: "rythmes", titre: "À quel rythme souhaitez-vous vous engager ?", aide: "Un seul choix.", options: RYTHMES, unique: true },
+  { cle: "dispos", titre: "Quelles sont vos disponibilités ?", aide: "Choisissez-en une ou plusieurs.", options: DISPOS },
+  { cle: "zones", titre: "Dans quelle zone pouvez-vous vous déplacer ?", aide: "Un seul choix.", options: ZONES, unique: true },
+  { cle: "missions", titre: "Quel(s) type(s) de mission vous attirent le plus ?", aide: "Choisissez-en un ou plusieurs.", options: MISSIONS },
+  { cle: "publics", titre: "Auprès de quel(s) public(s) souhaitez-vous agir ?", aide: "Choisissez-en un ou plusieurs.", options: PUBLICS },
+  { cle: "cadres", titre: "Dans quel cadre préférez-vous intervenir ?", aide: "Choisissez-en un ou plusieurs.", options: CADRES },
 ];
+// Nouvelle sélection après un clic : choix unique, ou « pas de préférence » qui remplace les autres réponses
+function basculerChoix(liste, v, options, unique) {
+  if (unique) return [v];
+  if (liste.includes(v)) return liste.filter((x) => x !== v);
+  const neutre = (id) => options.find((o) => o.id === id)?.neutre;
+  return neutre(v) ? [v] : [...liste.filter((x) => !neutre(x)), v];
+}
+// Première question sans réponse (après le prénom), ou -1 si tout est rempli
+const premiereQuestionVide = (filtres) => QUESTIONS.findIndex((q, i) => i > 0 && !(filtres[q.cle] || []).length);
 let qcm = { etape: -1, prenom: "", filtres: structuredClone(ETAT_VIDE.filtres) };
 let sens = 1; // 1 = on avance, -1 = on recule (pour le sens de l'animation)
 
-// Première visite : écran de bienvenue (étape -1). Depuis le profil : directement la 1re question.
-function ouvrirQCM(depuisProfil = false) {
-  qcm = { etape: depuisProfil ? 0 : -1, prenom: etat.profil.prenom, filtres: structuredClone(etat.filtres) };
+// Première visite : écran de bienvenue (étape -1). Depuis le profil : directement la 1re question (ou l'étape « depart »).
+function ouvrirQCM(depuisProfil = false, depart = 0) {
+  qcm = { etape: depuisProfil ? depart : -1, prenom: etat.profil.prenom, filtres: structuredClone(etat.filtres) };
   sens = 1;
   $("#app").hidden = true;
   $("#onboarding").hidden = false;
@@ -337,7 +385,7 @@ function afficherQCM() {
       <div class="heros-texte">
         <span class="logo-mot"><img src="logo.svg" alt="" width="32" height="32" /> ${APP_NAME}</span>
         <h1>Agir près de chez soi.</h1>
-        <p>Les événements associatifs de Lille et de la métropole, choisis selon vos envies en cinq questions.</p>
+        <p>Les événements associatifs de Lille et de la métropole, choisis selon vos envies en sept questions.</p>
       </div>
       <button type="button" class="heros-bouton" id="heros-commencer">Commencer</button>
       <figure class="heros-photo">
@@ -369,10 +417,8 @@ function afficherQCM() {
           </button>`).join("")}
         </div></div>`;
       zone.querySelectorAll(".option").forEach((b) => b.addEventListener("click", () => {
-        const liste = qcm.filtres[q.cle];
-        const v = b.dataset.valeur;
-        qcm.filtres[q.cle] = liste.includes(v) ? liste.filter((x) => x !== v) : [...liste, v];
-        b.setAttribute("aria-pressed", qcm.filtres[q.cle].includes(v));
+        qcm.filtres[q.cle] = basculerChoix(qcm.filtres[q.cle], b.dataset.valeur, q.options, q.unique);
+        zone.querySelectorAll(".option").forEach((x) => x.setAttribute("aria-pressed", qcm.filtres[q.cle].includes(x.dataset.valeur)));
         majSuivant();
       }));
     }
@@ -424,27 +470,23 @@ $("#qcm-suivant").addEventListener("click", suivant);
 $("#qcm-precedent").addEventListener("click", () => { if (qcm.etape > 0) { sens = -1; qcm.etape--; afficherQCM(); } });
 
 // Cases à cocher des filtres (réutilisées dans le récapitulatif et le profil)
-const NOMS_FILTRES = { themes: "Thématiques", types: "Type d'engagement", dispos: "Disponibilités", budgets: "Budget", zones: "Zone" };
-const GROUPES = [
-  { cle: "themes", icone: "heart", options: THEMES },
-  { cle: "types", icone: "repeat", options: TYPES },
-  { cle: "dispos", icone: "clock", options: DISPOS },
-  { cle: "budgets", icone: "wallet", options: BUDGETS },
-  { cle: "zones", icone: "map-pin", options: ZONES },
-];
+const NOMS_FILTRES = { causes: "Causes", rythmes: "Rythme", dispos: "Disponibilités", zones: "Zone", missions: "Types de mission", publics: "Publics", cadres: "Cadre" };
+// Mêmes groupes que les questions (sans le prénom) ; choix unique = boutons radio
+const GROUPES = QUESTIONS.slice(1);
 function casesFiltres(filtres, prefixe) {
   return GROUPES.map((g) => `
     <div class="recap-groupe">
       <h3>${NOMS_FILTRES[g.cle]}</h3>
       <div class="cases">${g.options.map((o) => `
-        <label class="case"><input type="checkbox" data-groupe="${g.cle}" value="${o.id}" ${filtres[g.cle].includes(o.id) ? "checked" : ""} id="${prefixe}-${g.cle}-${o.id}" /> ${o.label}</label>`).join("")}
+        <label class="case"><input type="${g.unique ? "radio" : "checkbox"}" name="${prefixe}-${g.cle}" data-groupe="${g.cle}" value="${o.id}" ${filtres[g.cle].includes(o.id) ? "checked" : ""} id="${prefixe}-${g.cle}-${o.id}" /> ${o.label}</label>`).join("")}
       </div>
     </div>`).join("");
 }
 function brancherCases(racine, filtres, apres) {
-  racine.querySelectorAll('input[type="checkbox"][data-groupe]').forEach((c) => c.addEventListener("change", () => {
-    const g = c.dataset.groupe;
-    filtres[g] = c.checked ? [...new Set([...filtres[g], c.value])] : filtres[g].filter((x) => x !== c.value);
+  racine.querySelectorAll("input[data-groupe]").forEach((c) => c.addEventListener("change", () => {
+    const g = GROUPES.find((x) => x.cle === c.dataset.groupe);
+    filtres[g.cle] = basculerChoix(filtres[g.cle], c.value, g.options, g.unique);
+    racine.querySelectorAll(`input[data-groupe="${g.cle}"]`).forEach((x) => (x.checked = filtres[g.cle].includes(x.value)));
     apres();
   }));
 }
@@ -739,7 +781,7 @@ function dessinerMois() {
   const titre = majuscule(d0.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }));
   $("#jours").classList.add("est-mois");
   // Dispo seulement le week-end : les jours de semaine sont plus pâles
-  $("#jours").classList.toggle("weekend-seul", !(etat.filtres.dispos || []).includes("semaine"));
+  $("#jours").classList.toggle("weekend-seul", !(etat.filtres.dispos || []).some((d) => d !== "weekend"));
   $("#jours").innerHTML = `
     <div class="semaine-entete">
       <button type="button" class="semaine-fleche" data-mois="-1" aria-label="Mois précédent" ${moisDebut <= premier ? "disabled" : ""}><i data-lucide="chevron-left"></i></button>
@@ -1617,6 +1659,7 @@ function verifierEtPublier(form) {
 /* =========================================================
    DÉMARRAGE
    ========================================================= */
-if (etat.connecte) ouvrirSite();
+if (etat.connecte && premiereQuestionVide(etat.filtres) > 0) ouvrirQCM(true, premiereQuestionVide(etat.filtres));
+else if (etat.connecte) ouvrirSite();
 else ouvrirQCM();
 chargerEvenementsBase(); // les événements publiés arrivent dès que la base répond
