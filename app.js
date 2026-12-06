@@ -1222,6 +1222,28 @@ function afficherPied() {
     </div>`;
 }
 const nbAVenir = () => { const n = evenementsVisibles().length; return `${n} événement${n > 1 ? "s" : ""} à venir pour vous`; };
+// Photo de profil : enregistrée sur l'appareil (réduite en carré de 256 px), jamais envoyée en ligne
+const photoValide = (src) => typeof src === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src);
+const contenuAvatar = (p, initiales) => photoValide(p.photo)
+  ? `<img src="${p.photo}" alt="Photo de profil" />`
+  : echapper(initiales) || '<i data-lucide="user-round"></i>';
+function reduirePhoto(fichier) {
+  return new Promise((ok, ko) => {
+    const url = URL.createObjectURL(fichier);
+    const img = new Image();
+    img.onload = () => {
+      const cote = 256, c = document.createElement("canvas");
+      c.width = c.height = cote;
+      const min = Math.min(img.naturalWidth, img.naturalHeight); // recadrage carré au centre
+      c.getContext("2d").drawImage(img, (img.naturalWidth - min) / 2, (img.naturalHeight - min) / 2, min, min, 0, 0, cote, cote);
+      URL.revokeObjectURL(url);
+      ok(c.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error("image illisible")); };
+    img.src = url;
+  });
+}
+
 // Filtres du profil repliés par défaut ; un clic sur « Mes filtres » les ouvre ou les referme
 let filtresOuverts = false;
 let parametresOuverts = false; // « Paramètres » replié de la même façon
@@ -1233,7 +1255,7 @@ function afficherProfil() {
 
   $("#profil-contenu").innerHTML = `
     <div class="carte-blanche profil-tete">
-      <span class="avatar">${echapper(initiales) || '<i data-lucide="user-round"></i>'}</span>
+      <span class="avatar">${contenuAvatar(p, initiales)}</span>
       <div><h2 style="margin:0">${echapper(p.prenom) || "Mon profil"}</h2>
         <p class="sous-titre">${nbAVenir()}</p></div>
     </div>
@@ -1262,6 +1284,14 @@ function afficherProfil() {
       <details class="filtres-repli" id="profil-parametres-repli"${parametresOuverts ? " open" : ""}>
       <summary><h2>Paramètres</h2><span class="filtres-triangle" aria-hidden="true"></span></summary>
       <div class="parametre"><label for="param-prenom">Prénom</label><input type="text" id="param-prenom" maxlength="30" value="${echapper(p.prenom)}" /></div>
+      <div class="parametre">
+        <span>Photo de profil</span>
+        <div class="photo-choix">
+          <span class="avatar avatar-mini">${contenuAvatar(p, initiales)}</span>
+          <label class="bouton bouton-secondaire photo-bouton">${photoValide(p.photo) ? "Changer" : "Choisir une photo"}<input type="file" id="param-photo" accept="image/*" hidden /></label>
+          ${photoValide(p.photo) ? '<button type="button" class="bouton bouton-secondaire photo-bouton" id="retirer-photo">Retirer</button>' : ""}
+        </div>
+      </div>
       <div class="parametre"><label for="param-rappels">Afficher les événements passés dans mes favoris</label><input type="checkbox" class="interrupteur" id="param-rappels" ${p.rappels ? "checked" : ""} /></div>
       <div class="parametre"><span>Compte</span><span class="sous-titre" style="margin:0">Enregistré sur cet appareil uniquement</span></div>
       ${confirmerDeconnexion ? `
@@ -1311,6 +1341,16 @@ function afficherProfil() {
     etat.profil.prenom = v; sauver(); afficherProfil(); afficherHeros(); toast("Prénom enregistré");
   });
   $("#param-rappels").addEventListener("change", (e) => { etat.profil.rappels = e.target.checked; sauver(); afficherProfil(); });
+  $("#param-photo").addEventListener("change", async (e) => {
+    const fichier = e.target.files[0];
+    if (!fichier) return;
+    if (!fichier.type.startsWith("image/")) return toast("Choisissez une image");
+    try {
+      etat.profil.photo = await reduirePhoto(fichier);
+      sauver(); afficherProfil(); toast("Photo enregistrée");
+    } catch { toast("Impossible de lire cette image"); }
+  });
+  $("#retirer-photo")?.addEventListener("click", () => { delete etat.profil.photo; sauver(); afficherProfil(); toast("Photo retirée"); });
   $("#deconnexion")?.addEventListener("click", () => { confirmerDeconnexion = true; afficherProfil(); });
   $("#annuler-deco")?.addEventListener("click", () => { confirmerDeconnexion = false; afficherProfil(); });
   $("#confirmer-deco")?.addEventListener("click", seDeconnecter);
