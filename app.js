@@ -688,7 +688,7 @@ function momentDe(ev) {
   if (!ev.heure) return ["semaine-jour", "semaine-soir"]; // heure inconnue : on ne l'exclut pas
   return [ev.heure >= "18:00" ? "semaine-soir" : "semaine-jour"];
 }
-// Une réponse « pas de préférence » (Flexible, Sans préférence, Peu importe) : la question ne filtre pas
+// Une réponse « pas de préférence » (Flexible, Sans préférence, Peu importe) : la question ne filtre pas
 const choixActifs = (liste = [], options) => (liste.some((id) => options.find((o) => o.id === id)?.neutre) ? [] : liste);
 
 // Un événement correspond-il aux réponses ? (une question sans réponse ne filtre pas)
@@ -733,7 +733,7 @@ const QUESTIONS = [
   { cle: "publics", titre: "Auprès de quel(s) public(s) souhaitez-vous agir ?", aide: "Choisissez-en un ou plusieurs.", options: PUBLICS },
   { cle: "cadres", titre: "Dans quel cadre préférez-vous intervenir ?", aide: "Choisissez-en un ou plusieurs.", options: CADRES },
 ];
-// Nouvelle sélection après un clic : choix unique, ou « pas de préférence » qui remplace les autres réponses
+// Nouvelle sélection après un clic : choix unique, ou « pas de préférence » qui remplace les autres réponses
 function basculerChoix(liste, v, options, unique) {
   if (unique) return [v];
   if (liste.includes(v)) return liste.filter((x) => x !== v);
@@ -752,7 +752,7 @@ const premiereQuestionVide = (filtres) => QUESTIONS.findIndex((q, i) => i > 0 &&
 let qcm = { etape: -1, prenom: "", filtres: structuredClone(ETAT_VIDE.filtres) };
 let sens = 1; // 1 = on avance, -1 = on recule (pour le sens de l'animation)
 
-// Première visite : écran de bienvenue (étape -1). Depuis le profil : directement la 1re question (ou l'étape « depart »).
+// Première visite : écran de bienvenue (étape -1). Depuis le profil : directement la 1re question (ou l'étape « depart »).
 function ouvrirQCM(depuisProfil = false, depart = 0) {
   qcm = { etape: depuisProfil ? depart : -1, prenom: etat.profil.prenom, filtres: structuredClone(etat.filtres), ecran: null, type: null, proposerCompte: false, depuisSite: false };
   sens = 1;
@@ -887,7 +887,7 @@ function brancherCases(racine, filtres, apres) {
    2. NAVIGATION
    ========================================================= */
 /* Pages séparées : en-tête fixe avec les onglets en haut, une seule page affichée à la fois.
-   Les éléments en plus (en-tête, accueil, chiffres, « à la une », pied de page) sont créés ici
+   Les éléments en plus (en-tête, accueil, chiffres, « à la une », pied de page) sont créés ici
    pour ne pas toucher à index.html. */
 // Sections affichées sur chaque page
 const PAGES = {
@@ -975,7 +975,7 @@ function construireSite() {
   heros.addEventListener("click", (e) => {
     const o = e.target.closest("[data-ouvrir]");
     if (o) return ouvrirFiche(o.dataset.ouvrir);
-    // La pastille « N événements à venir pour vous » ouvre le calendrier
+    // La pastille « N événements à venir pour vous » ouvre le calendrier
     const p = e.target.closest("[data-aller-page]");
     if (p) allerA(p.dataset.allerPage);
   });
@@ -1054,7 +1054,7 @@ function rafraichirTout() {
 /* =========================================================
    3. ONGLET CALENDRIER
    ========================================================= */
-const PAR_JOUR = 3;            // au-delà : bouton « Montrer plus »
+const PAR_JOUR = 3;            // au-delà : bouton « Montrer plus »
 const joursDeplies = new Set();
 let jourActif = null;
 let semaineDebut = null;       // lundi (AAAA-MM-JJ) de la semaine affichée dans la barre des jours
@@ -1094,7 +1094,7 @@ function ligneEvenement(ev) {
     </button>`;
 }
 
-// Titre de la page (index.html dit « Calendrier » : on le remplace ici pour ne pas toucher au fichier)
+// Titre de la page (index.html dit « Calendrier » : on le remplace ici pour ne pas toucher au fichier)
 $("#vue-calendrier .vue-entete h1").textContent = "Calendrier";
 function afficherCalendrier() {
   const liste = evenementsVisibles();
@@ -1458,7 +1458,7 @@ function marquerAnimations() {
       el.dataset.anim = effet;
       el.dataset.cle = cleAnim(el);
       if (dejaVus.has(el.dataset.cle)) { el.classList.add("vu", "sans-transition"); return; }
-      // léger décalage entre éléments voisins (effet « en cascade »)
+      // léger décalage entre éléments voisins (effet « en cascade »)
       const rang = [...el.parentNode.children].filter((x) => x.matches(selecteur)).indexOf(el);
       el.style.setProperty("--delai", `${Math.min(rang, 4) * 120}ms`);
       observateurAnim.observe(el);
@@ -1473,7 +1473,7 @@ new MutationObserver(() => {
   setTimeout(() => { marquagePrevu = false; marquerAnimations(); }, 0);
 }).observe($("#app"), { childList: true, subtree: true });
 
-// Compteur qui monte de 0 jusqu'au chiffre affiché (garde les espaces et le « % »)
+// Compteur qui monte de 0 jusqu'au chiffre affiché (garde les espaces et le « % »)
 function compter(el) {
   if (!el || el.dataset.compte) return;
   el.dataset.compte = "1";
@@ -1511,7 +1511,7 @@ if (!MOINS_ANIMATIONS) {
 }
 
 /* Photos haute définition publiées par de petites associations du Nord sur leur propre site
-   (au moins 2 000 px de large, nettes même sur écran Retina). « cadre » = point de la photo à garder visible au recadrage. */
+   (au moins 2 000 px de large, nettes même sur écran Retina). « cadre » = point de la photo à garder visible au recadrage. */
 const PHOTOS = {
   galette: { src: "https://www.lepartenariat.org/wp-content/uploads/2026/03/Galette-scaled.jpg", legende: "Les bénévoles du Partenariat (Lille) à la galette des rois", credit: "Le Partenariat", cadre: "50% 50%" },
   plantationLille: { src: "https://planteurs-volontaires.com/wp-content/uploads/2026/01/20250215_Lille-scaled.jpg", legende: "Plantation d'arbres dans un parc de Lille avec les Planteurs Volontaires", credit: "Planteurs Volontaires", cadre: "50% 60%" },
@@ -1569,14 +1569,14 @@ const ENGAGER = [
   { photo: PHOTOS.atelier, chiffre: "74 %", titre: "peinent à trouver des bénévoles pour les responsabilités : présidence, trésorerie, secrétariat",
     texte: "Les freins cités : le temps passé à l'administratif, la peur des responsabilités et le manque de formation.", source: "orva" },
   { photo: PHOTOS.reparation, chiffre: "85 %", titre: "s'engagent pour être utiles et agir pour les autres",
-    texte: "Et 62 % citent « être efficace et utile » parmi leurs principales satisfactions.", source: "rs" },
+    texte: "Et 62 % citent « être efficace et utile » parmi leurs principales satisfactions.", source: "rs" },
 ];
 const ENGAGER_CHIFFRES = [
-  { chiffre: "79 %", texte: "des associations de la région associent d'abord le bénévolat au mot « engagement »", source: "orva" },
+  { chiffre: "79 %", texte: "des associations de la région associent d'abord le bénévolat au mot « engagement »", source: "orva" },
   { chiffre: "72 %", texte: "y associent la convivialité : on s'engage aussi pour rencontrer du monde", source: "orva" },
   { chiffre: "55 %", texte: "des associations jugent que mieux se faire connaître est le levier le plus efficace pour trouver des bénévoles", source: "orva" },
 ];
-// Petit bouton « i » entouré à côté d'un chiffre : la source s'affiche dans une bulle au survol ou au toucher
+// Petit bouton « i » entouré à côté d'un chiffre : la source s'affiche dans une bulle au survol ou au toucher
 let numeroSource = 0;
 const infoSource = (cle) => {
   const id = `source-${++numeroSource}`;
@@ -1642,7 +1642,7 @@ function afficherChiffres() {
     { n: gratuits, texte: pluriel(gratuits, "gratuit", "gratuits"), classe: "chiffre-brun" },
     { n: etat.favoris.length, texte: pluriel(etat.favoris.length, "favori", "favoris"), classe: "chiffre-beurre" },
   ];
-  // « Votre sélection » en version compacte, au-dessus du calendrier (créée ici pour ne pas toucher à index.html)
+  // « Votre sélection » en version compacte, au-dessus du calendrier (créée ici pour ne pas toucher à index.html)
   let compact = $("#calendrier-chiffres");
   if (!compact) {
     compact = document.createElement("div");
@@ -1697,10 +1697,10 @@ function reduirePhoto(fichier) {
   });
 }
 
-// Filtres du profil repliés par défaut ; un clic sur « Mes filtres » les ouvre ou les referme
+// Filtres du profil repliés par défaut ; un clic sur « Mes filtres » les ouvre ou les referme
 let filtresOuverts = false;
-let parametresOuverts = false; // « Paramètres » replié de la même façon
-let favorisOuverts = false;     // « Mes favoris » replié au départ, s'ouvre avec le triangle
+let parametresOuverts = false; // « Paramètres » replié de la même façon
+let favorisOuverts = false;     // « Mes favoris » replié au départ, s'ouvre avec le triangle
 function afficherProfil() {
   const p = etat.profil;
   const favoris = etat.favoris.map(trouverEvenement).filter(Boolean)
@@ -1726,7 +1726,7 @@ function afficherProfil() {
             <span class="evenement-asso">${formaterDate(ev.date, { weekday: "short", day: "numeric", month: "short" })} · ${echapper(ev.asso)}${ev.date < aujourdhuiISO() ? " · passé" : ""}</span>
           </button>
           <button type="button" class="retirer" data-retirer="${ev.id}" aria-label="Retirer des favoris"><i data-lucide="heart" fill="currentColor"></i></button>
-        </div>`).join("") : `<p class="sous-titre favoris-aide">Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>`}
+        </div>`).join("") : `<p class="sous-titre favoris-aide">Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>`}
     </details>
 
     <h2 class="profil-reglages">Réglages</h2>
@@ -1773,7 +1773,7 @@ function afficherProfil() {
   // Favoris passés masqués si le paramètre est décoché
   if (!p.rappels) $("#profil-contenu").querySelectorAll(".favori-ligne").forEach((l) => { if (l.textContent.includes("· passé")) l.hidden = true; });
 
-  // Mes filtres : les cases forment un brouillon ; « Pour vous » ne change qu'au clic sur « Enregistrer les modifications »
+  // Mes filtres : les cases forment un brouillon ; « Pour vous » ne change qu'au clic sur « Enregistrer les modifications »
   const brouillon = structuredClone(etat.filtres);
   const boutonEnregistrer = $("#enregistrer-filtres");
   const majBoutonEnregistrer = () => {
