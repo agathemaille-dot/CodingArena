@@ -367,11 +367,11 @@ function ouvrirQCM(depuisProfil = false, depart = 0) {
 }
 
 function afficherQCM() {
-  const total = QUESTIONS.length + 1; // + l'étape de validation
+  const total = QUESTIONS.length;
   const n = qcm.etape;
   const accueil = n === -1;
   $("#onboarding").classList.toggle("est-accueil", accueil);
-  $("#qcm-compteur").textContent = accueil ? "" : n < QUESTIONS.length ? `${n + 1} sur ${QUESTIONS.length}` : "Vérification";
+  $("#qcm-compteur").textContent = accueil ? "" : `${n + 1} sur ${QUESTIONS.length}`;
   $("#qcm-barre").style.width = `${(Math.max(n, 0) / (total - 1)) * 100}%`;
   $("#qcm-precedent").style.visibility = n <= 0 ? "hidden" : "visible";
   $("#qcm-precedent").textContent = "Précédent";
@@ -396,7 +396,7 @@ function afficherQCM() {
     </div>`;
     $("#heros-commencer").addEventListener("click", suivant);
     $("#qcm-suivant").textContent = "Commencer";
-  } else if (n < QUESTIONS.length) {
+  } else {
     const q = QUESTIONS[n];
     if (q.cle === "prenom") {
       zone.innerHTML = `<div class="${anim}">
@@ -422,17 +422,7 @@ function afficherQCM() {
         majSuivant();
       }));
     }
-    $("#qcm-suivant").textContent = "Suivant";
-  } else {
-    // Étape de validation obligatoire : récapitulatif à cases à cocher
-    zone.innerHTML = `<div class="${anim}">
-      <h2>Vos filtres, ${echapper(qcm.prenom.trim())}</h2>
-      <p class="aide">Vérifiez et ajustez vos choix avant d'accéder au site. Vous pourrez les changer à tout moment dans votre profil.</p>
-      ${casesFiltres(qcm.filtres, "recap")}
-      <p id="recap-erreur" class="message-erreur" hidden></p>
-    </div>`;
-    brancherCases(zone, qcm.filtres, majSuivant);
-    $("#qcm-suivant").textContent = "Valider";
+    $("#qcm-suivant").textContent = n === QUESTIONS.length - 1 ? "Valider" : "Suivant";
   }
   icones();
   majSuivant();
@@ -442,21 +432,14 @@ function etapeValide() {
   const n = qcm.etape;
   if (n === -1) return true;
   if (n === 0) return qcm.prenom.trim().length > 0;
-  if (n < QUESTIONS.length) return qcm.filtres[QUESTIONS[n].cle].length > 0;
-  return QUESTIONS.slice(1).every((q) => qcm.filtres[q.cle].length > 0);
+  return qcm.filtres[QUESTIONS[n].cle].length > 0;
 }
 function majSuivant() {
   $("#qcm-suivant").disabled = !etapeValide();
-  const err = $("#recap-erreur");
-  if (err) {
-    const manque = QUESTIONS.slice(1).filter((q) => !qcm.filtres[q.cle].length).map((q) => NOMS_FILTRES[q.cle]);
-    err.hidden = !manque.length;
-    err.textContent = manque.length ? `Cochez au moins une case dans : ${manque.join(", ")}.` : "";
-  }
 }
 function suivant() {
   if (!etapeValide()) return;
-  if (qcm.etape < QUESTIONS.length) { sens = 1; qcm.etape++; afficherQCM(); return; }
+  if (qcm.etape < QUESTIONS.length - 1) { sens = 1; qcm.etape++; afficherQCM(); return; }
   // Validation finale
   etat.connecte = true;
   etat.profil.prenom = qcm.prenom.trim().slice(0, 30);
