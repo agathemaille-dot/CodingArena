@@ -36,9 +36,9 @@ function toast(message) {
 }
 
 // ---------- Grand écran : tout le site est agrandi proportionnellement ----------
-// Au-delà de 1440 px de large, on zoome la page pour qu'elle remplisse l'écran comme sur un PC portable
+// Au-delà de 1700 px de large, on zoome la page pour qu'elle remplisse l'écran comme sur un PC portable
 // (textes, photos et blocs grossissent ensemble). En dessous, rien ne change.
-const LARGEUR_REFERENCE = 1440;
+const LARGEUR_REFERENCE = 1700; // écran de 2400 px : environ ×1,4
 function ajusterGrandEcran() {
   const zoom = window.innerWidth > LARGEUR_REFERENCE ? window.innerWidth / LARGEUR_REFERENCE : 1;
   document.documentElement.style.zoom = zoom === 1 ? "" : zoom.toFixed(3);
