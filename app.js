@@ -777,7 +777,6 @@ function afficherQCM() {
 
   if (accueil) {
     const aVenir = EVENEMENTS.filter((e) => e.date >= aujourdhuiISO());
-    const vitrine = aVenir.find((e) => e.image && !e.logo);
     zone.innerHTML = `<div class="heros ${anim}">
       <div class="heros-texte">
         <span class="logo-mot"><img src="logo.svg" alt="" width="32" height="32" /> ${APP_NAME}</span>
@@ -786,9 +785,8 @@ function afficherQCM() {
       </div>
       <button type="button" class="heros-bouton" id="heros-commencer">Commencer</button>
       <figure class="heros-photo">
-        ${vitrine ? `<img src="${echapper(vitrine.image)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()" />` : ""}
+        <img src="grand-place-lille.webp" alt="La Grand-Place de Lille et le beffroi de la Chambre de commerce" />
         <figcaption class="heros-pastille"><strong>${aVenir.length} événements</strong><span>à venir dans la métropole</span></figcaption>
-        ${vitrine ? `<span class="heros-credit">${echapper(vitrine.titre)} · Image : ${echapper(vitrine.credit || "")}</span>` : ""}
       </figure>
     </div>`;
     $("#heros-commencer").addEventListener("click", suivant);
