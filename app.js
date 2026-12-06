@@ -1260,14 +1260,6 @@ function afficherProfil() {
         <p class="sous-titre">${nbAVenir()}</p></div>
     </div>
 
-    <details class="carte-blanche filtres-repli" id="profil-filtres-repli"${filtresOuverts ? " open" : ""}>
-      <summary><h2>Mes filtres</h2><span class="filtres-triangle" aria-hidden="true"></span></summary>
-      <div id="profil-filtres">${casesFiltres(etat.filtres, "profil")}</div>
-      <div class="ligne-actions">
-        <button type="button" class="bouton bouton-secondaire" id="relancer-qcm">Relancer le questionnaire</button>
-      </div>
-    </details>
-
     <section class="carte-blanche">
       <h2>Mes favoris</h2>
       ${favoris.length ? favoris.map((ev) => `
@@ -1279,6 +1271,15 @@ function afficherProfil() {
           <button type="button" class="retirer" data-retirer="${ev.id}" aria-label="Retirer des favoris"><i data-lucide="heart" fill="currentColor"></i></button>
         </div>`).join("") : `<p class="sous-titre">Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>`}
     </section>
+
+    <h2 class="profil-reglages">Réglages</h2>
+    <details class="carte-blanche filtres-repli" id="profil-filtres-repli"${filtresOuverts ? " open" : ""}>
+      <summary><h2>Mes filtres</h2><span class="filtres-triangle" aria-hidden="true"></span></summary>
+      <div id="profil-filtres">${casesFiltres(etat.filtres, "profil")}</div>
+      <div class="ligne-actions">
+        <button type="button" class="bouton bouton-secondaire" id="relancer-qcm">Relancer le questionnaire</button>
+      </div>
+    </details>
 
     <section class="carte-blanche">
       <details class="filtres-repli" id="profil-parametres-repli"${parametresOuverts ? " open" : ""}>
