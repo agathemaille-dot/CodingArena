@@ -444,7 +444,7 @@ function brancherCases(racine, filtres, apres) {
    pour ne pas toucher à index.html. */
 // Sections affichées sur chaque page
 const PAGES = {
-  accueil: ["haut", "vue-engager", "vue-chiffres"],
+  accueil: ["haut", "vue-engager"],
   calendrier: ["vue-calendrier"],
   carte: ["vue-carte"],
   profil: ["vue-profil"],
@@ -508,11 +508,7 @@ function construireSite() {
   engager.className = "vue";
   main.insertBefore(engager, $("#vue-calendrier"));
 
-  const chiffres = document.createElement("section");
-  chiffres.id = "vue-chiffres";
-  chiffres.className = "vue";
-  // Ordre : accueil, calendrier, carte, chiffres, espace association, profil
-  main.insertBefore(chiffres, $("#vue-profil"));
+  // Ordre : accueil, calendrier, carte, espace association, profil
   main.insertBefore($("#vue-organisateur"), $("#vue-profil"));
 
   const pied = document.createElement("footer");
@@ -1193,22 +1189,7 @@ function afficherChiffres() {
     { n: gratuits, texte: pluriel(gratuits, "gratuit", "gratuits"), classe: "chiffre-brun" },
     { n: etat.favoris.length, texte: pluriel(etat.favoris.length, "favori", "favoris"), classe: "chiffre-beurre" },
   ];
-  // Barres en paliers : même valeur = même hauteur, chaque unité de plus monte d'un palier
-  // (palier de 50 px, réduit si les écarts sont grands pour ne pas dépasser 260 px de plus)
-  const valeurs = blocs.map((b) => b.n);
-  const mini = Math.min(...valeurs);
-  const palier = Math.min(50, 260 / Math.max(1, Math.max(...valeurs) - mini));
-  const hauteur = (n) => Math.round(180 + (n - mini) * palier);
-  $("#vue-chiffres").innerHTML = `
-    <header class="vue-entete">
-      <p class="surtitre">En chiffres</p>
-      <h1>Votre sélection</h1>
-    </header>
-    <div class="chiffres">${blocs.map((b, i) => `
-      <div class="chiffre ${b.classe}" style="--hauteur:${hauteur(b.n)}px"><strong>${b.n}</strong><span>${b.texte}</span></div>`).join("")}
-    </div>`;
-
-  // Même sélection, en version compacte, au-dessus du calendrier (créée ici pour ne pas toucher à index.html)
+  // « Votre sélection » en version compacte, au-dessus du calendrier (créée ici pour ne pas toucher à index.html)
   let compact = $("#calendrier-chiffres");
   if (!compact) {
     compact = document.createElement("div");
