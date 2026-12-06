@@ -623,12 +623,10 @@ function allerA(page) {
   if (!PAGES[page]) return;
   basculerMenu(false);
   pageActive = page;
-  // En arrivant sur Profil, « Mes filtres » est toujours replié
+  // En arrivant sur Profil, tous les blocs sont repliés (triangle vers le bas)
   if (page === "profil") {
-    filtresOuverts = parametresOuverts = false;
-    favorisOuverts = true;
-    const fav = $("#profil-favoris-repli"); if (fav) fav.open = true;
-    document.querySelectorAll("#profil-filtres-repli, #profil-parametres-repli").forEach((d) => (d.open = false));
+    favorisOuverts = filtresOuverts = parametresOuverts = false;
+    document.querySelectorAll("#profil-favoris-repli, #profil-filtres-repli, #profil-parametres-repli").forEach((d) => (d.open = false));
   }
   const visibles = new Set(PAGES[page]);
   Object.values(PAGES).flat().forEach((id) => (document.getElementById(id).hidden = !visibles.has(id)));
@@ -1304,7 +1302,7 @@ function reduirePhoto(fichier) {
 // Filtres du profil repliés par défaut ; un clic sur « Mes filtres » les ouvre ou les referme
 let filtresOuverts = false;
 let parametresOuverts = false; // « Paramètres » replié de la même façon
-let favorisOuverts = true;      // « Mes favoris » ouvert au départ, repliable avec le triangle
+let favorisOuverts = false;     // « Mes favoris » replié au départ, s'ouvre avec le triangle
 function afficherProfil() {
   const p = etat.profil;
   const favoris = etat.favoris.map(trouverEvenement).filter(Boolean)
