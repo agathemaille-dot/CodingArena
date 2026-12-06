@@ -958,3 +958,9 @@ button.heros-pastille:active { transform: scale(.97); }
 
 /* Profil : aide quand il n'y a pas encore de favori */
 .favoris-aide { margin: 0; }
+
+/* Grand écran : le site est agrandi (zoom dans app.js), mais la carte garde son échelle normale
+   pour que les clics tombent bien sur les points ; on l'agrandit pour qu'elle garde la même place */
+@media (min-width: 1441px) {
+  .carte { zoom: calc(1 / var(--zoom-ecran, 1)); height: calc(min(640px, calc(100vh - var(--entete) - 140px)) * var(--zoom-ecran, 1)); }
+}

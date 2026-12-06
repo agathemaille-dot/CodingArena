@@ -35,6 +35,19 @@ function toast(message) {
   minuteurToast = setTimeout(() => t.classList.remove("visible"), 2200);
 }
 
+// ---------- Grand écran : tout le site est agrandi proportionnellement ----------
+// Au-delà de 1440 px de large, on zoome la page pour qu'elle remplisse l'écran comme sur un PC portable
+// (textes, photos et blocs grossissent ensemble). En dessous, rien ne change.
+const LARGEUR_REFERENCE = 1440;
+function ajusterGrandEcran() {
+  const zoom = window.innerWidth > LARGEUR_REFERENCE ? window.innerWidth / LARGEUR_REFERENCE : 1;
+  document.documentElement.style.zoom = zoom === 1 ? "" : zoom.toFixed(3);
+  // La carte annule ce zoom (voir style.css), sinon les clics tombent à côté des points
+  document.documentElement.style.setProperty("--zoom-ecran", zoom.toFixed(3));
+}
+ajusterGrandEcran();
+window.addEventListener("resize", () => { ajusterGrandEcran(); if (carte) carte.invalidateSize(); });
+
 // ---------- Stockage sur l'appareil (localStorage) ----------
 const CLE = "localisasso";
 // Disponibilités : jours de la semaine ou week-end (samedi, dimanche)
