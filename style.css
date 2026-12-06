@@ -603,11 +603,8 @@ html { scroll-behavior: smooth; }
 
 /* Profil : cartes en couleur sur le panneau blanc, sur deux colonnes */
 #vue-profil .carte-blanche { background: var(--fond); margin: 0; }
+/* Tous les blocs sur toute la largeur, les uns sous les autres (aussi sur ordinateur) */
 #profil-contenu { display: grid; gap: 12px; }
-@media (min-width: 960px) {
-  #profil-contenu { grid-template-columns: 1fr 1fr; align-items: start; }
-  #profil-contenu .profil-tete { grid-column: 1 / -1; }
-}
 #vue-profil .parametre input[type="text"] { background: var(--surface); }
 
 /* Bas de page : grande photo puis bloc marron */
