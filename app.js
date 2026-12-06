@@ -851,14 +851,14 @@ let pageActive = "accueil";
 // Barre d'icônes en bas de l'écran sur téléphone (façon appli) : mêmes pages que les onglets du haut
 const ONGLETS_APPLI = [
   { id: "accueil", label: "Accueil", icone: "house" },
-  { id: "calendrier", label: "Pour vous", icone: "calendar-days" },
+  { id: "calendrier", label: "Calendrier", icone: "calendar-days" },
   { id: "carte", label: "Carte", icone: "map" },
   { id: "profil", label: "Profil", icone: "user-round" },
   { id: "organisateur", label: "Asso", icone: "megaphone" },
 ];
 const SECTIONS = [
   { id: "accueil", label: "Accueil" },
-  { id: "calendrier", label: "Pour vous" },
+  { id: "calendrier", label: "Calendrier" },
   { id: "carte", label: "Carte" },
   { id: "profil", label: "Profil" },
 ];
@@ -1044,7 +1044,7 @@ function ligneEvenement(ev) {
 }
 
 // Titre de la page (index.html dit « Calendrier » : on le remplace ici pour ne pas toucher au fichier)
-$("#vue-calendrier .vue-entete h1").textContent = "Pour vous";
+$("#vue-calendrier .vue-entete h1").textContent = "Calendrier";
 function afficherCalendrier() {
   const liste = evenementsVisibles();
   const parDate = {};
