@@ -1265,10 +1265,10 @@ function afficherProfil() {
 
     <details class="carte-blanche filtres-repli" id="profil-favoris-repli"${favorisOuverts ? " open" : ""}>
       <summary>
-        <span class="titre-avec-info"><h2>Mes favoris</h2><button type="button" class="favoris-info" id="favoris-info" aria-label="Comment ajouter un favori" aria-expanded="false" aria-controls="favoris-aide"><i data-lucide="info"></i></button></span>
+        <span class="titre-avec-info"><h2>Mes favoris</h2><button type="button" class="favoris-info" id="favoris-info" aria-label="Comment ajouter un favori" aria-expanded="${!favoris.length}" aria-controls="favoris-aide"><i data-lucide="info"></i></button></span>
         <span class="filtres-triangle" aria-hidden="true"></span>
       </summary>
-      <p class="sous-titre favoris-aide" id="favoris-aide" hidden>Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>
+      <p class="sous-titre favoris-aide" id="favoris-aide"${favoris.length ? " hidden" : ""}>Touchez « Ajouter aux favoris » dans la fiche d'un événement pour le retrouver ici.</p>
       ${favoris.length ? favoris.map((ev) => `
         <div class="favori-ligne">
           <button type="button" class="ouvrir" data-ouvrir="${ev.id}">
